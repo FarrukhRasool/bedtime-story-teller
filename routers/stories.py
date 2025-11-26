@@ -1,0 +1,166 @@
+"""
+Story and conversation routes
+"""
+
+from fastapi import APIRouter, HTTPException, Depends, status
+from sqlalchemy.orm import Session
+from typing import List
+
+from database import get_db, User, Message, Conversation
+from models.schemas import StoryRequest, ConversationResponse, MessageResponse
+from auth import get_current_user
+from services.story_service import StoryService
+from services.conversation_service import ConversationService
+
+router = APIRouter(prefix="/stories", tags=["stories"])
+
+
+@router.post("/create")
+async def create_story(
+    request: StoryRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Create a personalized bedtime story based on user's age and preferences
+    """
+    try:
+        # Get or create conversation
+        conversation = ConversationService.get_or_create_conversation(
+            db, current_user.id, request.conversation_id
+        )
+        
+        # Create personalized prompt
+        personalized_prompt = StoryService.create_personalized_prompt(
+            current_user, request.prompt
+        )
+        
+        # Load conversation history
+        messages = ConversationService.get_conversation_messages(db, conversation.id)
+        
+        # Add user's new message with personalized prompt
+        messages.append({"role": "user", "content": personalized_prompt})
+        
+        # Save user message (original prompt, not personalized)
+        ConversationService.save_message(db, conversation.id, "user", request.prompt)
+        
+        # Generate story
+        story_content = await StoryService.generate_story(messages, timeout=120)
+        
+        # Save assistant response
+        ConversationService.save_message(db, conversation.id, "assistant", story_content)
+        
+        # Update conversation
+        ConversationService.update_conversation_timestamp(db, conversation)
+        ConversationService.auto_generate_title(db, conversation, story_content)
+        
+        return {
+            "status": "success",
+            "conversation_id": conversation.id,
+            "title": conversation.title,
+            "story": story_content,
+            "model": "mistral:latest"
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        error_msg = str(e)
+        # Check if it's an Ollama connection error
+        if "Ollama" in error_msg or "connection" in error_msg.lower():
+            raise HTTPException(
+                status_code=503,
+                detail="Story service temporarily unavailable. Please ensure Ollama is running."
+            )
+        raise HTTPException(status_code=500, detail=f"Error creating story: {error_msg}")
+
+
+# Conversation management routes
+conversation_router = APIRouter(prefix="/conversations", tags=["conversations"])
+
+
+@conversation_router.get("", response_model=List[ConversationResponse])
+async def list_conversations(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get all conversations for the current user
+    """
+    conversations = ConversationService.get_user_conversations(db, current_user.id)
+    
+    result = []
+    for conv in conversations:
+        message_count = db.query(Message).filter(
+            Message.conversation_id == conv.id
+        ).count()
+        
+        result.append({
+            "id": conv.id,
+            "user_id": conv.user_id,
+            "title": conv.title,
+            "created_at": conv.created_at.isoformat(),
+            "updated_at": conv.updated_at.isoformat(),
+            "message_count": message_count
+        })
+    
+    return result
+
+
+@conversation_router.get("/{conversation_id}/messages", response_model=List[MessageResponse])
+async def get_conversation_messages_endpoint(
+    conversation_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Get all messages from a specific conversation
+    """
+    # Verify conversation belongs to user
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id,
+        Conversation.user_id == current_user.id
+    ).first()
+    
+    if not conversation:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found or access denied"
+        )
+    
+    messages = ConversationService.get_conversation_messages_list(db, conversation_id)
+    
+    return [
+        {
+            "id": msg.id,
+            "role": msg.role,
+            "content": msg.content,
+            "created_at": msg.created_at.isoformat()
+        }
+        for msg in messages
+    ]
+
+
+@conversation_router.delete("/{conversation_id}")
+async def delete_conversation(
+    conversation_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Delete a conversation and all its messages
+    """
+    success = ConversationService.delete_conversation(
+        db, conversation_id, current_user.id
+    )
+    
+    if not success:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found or access denied"
+        )
+    
+    return {"status": "success", "message": "Conversation deleted"}
+
