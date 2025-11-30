@@ -161,7 +161,7 @@ if __name__ == "__main__":
         signin_response = httpx.post(
             "http://localhost:8000/auth/signin",
             data={
-                "username": "test_158784",  # Use a test username
+                "username": "test_512946",  # Use a test username
                 "password": "mystory123"
             },
             timeout=10.0

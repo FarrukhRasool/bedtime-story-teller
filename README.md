@@ -19,43 +19,52 @@ Model Context Protocol (MCP) is a standardized protocol that enables AI assistan
 - Discover available capabilities dynamically
 - Work with various AI models and frameworks
 
+**This project implements both:**
+- **MCP Server** (`mcp_server.py`) - For AI agent integration via stdio
+- **REST API** (`app.py`) - For web/HTTP clients
+
+See [MCP_GUIDE.md](MCP_GUIDE.md) for detailed MCP architecture information.
+
 ## 📁 Project Structure
 
 This project follows FastAPI best practices with a clean, modular structure:
 
 ```
 mcp-app/
-├── app.py                      # Main FastAPI application
-├── config.py                   # Configuration settings
-├── database.py                 # Database models (SQLAlchemy)
-├── auth.py                     # Authentication utilities
+├── mcp_server.py              # MCP Server (stdio-based, for AI agents)
+├── mcp_client_example.py      # Example MCP client
+├── app.py                     # FastAPI REST API (HTTP-based, for web apps)
+├── config.py                  # Configuration settings
+├── database.py                # Database models (SQLAlchemy)
+├── auth.py                    # Authentication utilities
 │
-├── routers/                    # API route handlers
+├── routers/                   # REST API route handlers
 │   ├── __init__.py
-│   ├── auth.py                 # Authentication routes (signup, signin, me)
-│   ├── stories.py              # Story & conversation routes
-│   └── llm.py                  # LLM/MCP query routes
+│   ├── auth.py                # Authentication routes
+│   ├── stories.py             # Story & conversation routes
+│   └── llm.py                 # LLM query routes
 │
-├── models/                     # Pydantic schemas
+├── models/                    # Pydantic schemas
 │   ├── __init__.py
-│   └── schemas.py              # Request/response models
+│   └── schemas.py             # Request/response models
 │
-├── services/                    # Business logic layer
+├── services/                  # Business logic layer
 │   ├── __init__.py
-│   ├── story_service.py        # Story generation & personalization
+│   ├── story_service.py       # Story generation & personalization
 │   ├── conversation_service.py # Conversation management
-│   └── llm_service.py          # LLM interaction logic
+│   └── llm_service.py         # LLM interaction logic
 │
-├── test_auth.py                # Authentication tests
-├── test_stories.py             # Story & conversation tests
-├── test_client.py              # LLM connection tests
-├── check_app.py                # Application diagnostic script
+├── test_auth.py               # Authentication tests
+├── test_stories.py            # Story & conversation tests
+├── test_client.py             # LLM connection tests
+├── check_app.py               # Application diagnostic script
 │
-├── requirements.txt            # Python dependencies
-├── run.sh                      # Server startup script
-├── README.md                   # This file
-├── STRUCTURE.md                # Detailed structure documentation
-└── ARCHITECTURE.md             # Architecture documentation
+├── requirements.txt           # Python dependencies
+├── run.sh                     # FastAPI server startup script
+├── README.md                  # This file
+├── STRUCTURE.md               # Detailed structure documentation
+├── ARCHITECTURE.md            # Architecture documentation
+└── MCP_GUIDE.md              # MCP architecture guide
 ```
 
 ### Key Components
@@ -95,6 +104,13 @@ mcp-app/
    pip install -r requirements.txt
    ```
 
+4. **Install MCP SDK (required for MCP server):**
+   ```bash
+   ./install_mcp.sh
+   # or manually:
+   pip install git+https://github.com/modelcontextprotocol/python-sdk.git
+   ```
+
 4. **Install and start Ollama:**
    ```bash
    # Install Ollama from https://ollama.ai
@@ -115,12 +131,24 @@ mcp-app/
    ```
    You should see your Mistral model listed.
 
-3. **Start the FastAPI server:**
+3. **Start the server:**
+
+   **Option A: FastAPI REST API (for web/HTTP clients):**
    ```bash
    ./run.sh
    # or
    uvicorn app:app --host 0.0.0.0 --port 8000 --reload
    ```
+
+   **Option B: MCP Server (for AI agents via stdio):**
+   ```bash
+   # Make sure virtual environment is activated and MCP SDK is installed
+   source venv/bin/activate
+   ./run_mcp.sh
+   # or
+   python mcp_server.py
+   ```
+   **Important**: The MCP server communicates via stdio (standard input/output) and is typically invoked by MCP clients, not run directly. It uses JSON-RPC 2.0 protocol.
 
 4. **Access the API:**
    - API Base URL: `http://localhost:8000`
@@ -139,7 +167,7 @@ mcp-app/
    python test_client.py
    ```
 
-### API Endpoints
+### API Endpoints (REST API)
 
 #### Authentication
 - `POST /auth/signup` - Sign up a new user (child-friendly registration)
@@ -149,15 +177,26 @@ mcp-app/
 #### Story & LLM
 - `GET /` - Welcome message
 - `GET /health` - Health check with Ollama connection test
-- `POST /mcp/query` - MCP query endpoint with conversation history support
+- `POST /mcp/query` - Query endpoint with conversation history support
 - `POST /v1/chat/completions` - OpenAI-compatible chat endpoint
-- `GET /mcp/tools` - List available MCP tools
 
 #### Stories & Conversations (Requires Authentication)
 - `POST /stories/create` - Create a personalized bedtime story
 - `GET /conversations` - List all conversations for current user
 - `GET /conversations/{id}/messages` - Get all messages from a conversation
 - `DELETE /conversations/{id}` - Delete a conversation
+
+### MCP Tools (MCP Server)
+
+The MCP server exposes these tools via the MCP protocol:
+
+- **`create_story`** - Create personalized bedtime story
+- **`continue_story`** - Continue an existing story
+- **`list_conversations`** - List user's conversations
+- **`get_conversation_messages`** - Get messages from a conversation
+- **`query_llm`** - Query LLM with conversation history
+
+See [MCP_GUIDE.md](MCP_GUIDE.md) for MCP server usage.
 
 ### Test with curl
 
@@ -339,6 +378,7 @@ Once the server is running, visit:
 
 - [STRUCTURE.md](STRUCTURE.md) - Detailed project structure
 - [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture and design decisions
+- [MCP_GUIDE.md](MCP_GUIDE.md) - MCP architecture and usage guide
 
 ## 🤝 Contributing
 

@@ -47,7 +47,7 @@ def test_chat_completions():
             json={
                 "model": "mistral:latest",
                 "messages": [
-                    {"role": "user", "content": "What is the capital of France?"}
+                    {"role": "user", "content": "What is the capital of Germany?"}
                 ]
             },
             timeout=60.0
