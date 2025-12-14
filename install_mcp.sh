@@ -10,3 +10,8 @@ echo ""
 echo "You can now run the MCP server with:"
 echo "  python mcp_server.py"
 
+
+
+
+
+

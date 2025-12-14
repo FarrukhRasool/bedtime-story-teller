@@ -4,43 +4,42 @@ Demonstrates how to connect to and use the MCP server with real testing
 """
 
 import asyncio
-import httpx
+import json
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from database import SessionLocal, User
 
 
 async def main():
     """
     Example of connecting to the MCP server and using tools with test user
     """
-    # Test user credentials (created via test_auth.py)
-    test_username = "test_511771"
+    # Test user credentials (update these or create user via create_user.py)
+    test_username = "test_578968"
     test_password = "mystory123"
     
     print("=" * 60)
     print("MCP Bedtime Story Teller Client - Testing")
     print("=" * 60)
     
-    # Verify user exists
-    print("\n📝 Verifying test user...")
+    # Verify user exists in database
+    print(f"\n📝 Verifying test user: {test_username}")
+    db = SessionLocal()
     try:
-        response = httpx.post(
-            "http://localhost:8000/auth/signin",
-            data={
-                "username": test_username,
-                "password": test_password
-            },
-            timeout=5.0
-        )
-        if response.status_code != 200:
-            print(f"⚠️  User {test_username} not found. Please run test_auth.py first to create a user.")
-            print("   Or update test_username and test_password in this script.")
+        user = db.query(User).filter(User.username == test_username).first()
+        if not user:
+            print(f"❌ User '{test_username}' not found in database!")
+            print("\nTo create a user, run:")
+            print("  python create_user.py")
+            print("\nOr update test_username and test_password in this script.")
             return
-        print(f"✅ Using test user: {test_username}")
+        print(f"✅ User '{test_username}' found in database")
+        print("   (Authentication will be verified by MCP server)")
     except Exception as e:
-        print(f"❌ Error connecting to FastAPI server: {e}")
-        print("   Make sure the FastAPI server is running: uvicorn app:app --reload")
+        print(f"❌ Error checking database: {e}")
         return
+    finally:
+        db.close()
     
     # Configure server connection
     server_params = StdioServerParameters(
@@ -181,17 +180,27 @@ async def main():
                     if result.content:
                         import json
                         conversations_data = json.loads(result.content[0].text)
+                        
+                        # Handle new response structure with status/total_conversations/conversations
+                        if isinstance(conversations_data, dict) and "conversations" in conversations_data:
+                            conversations_list = conversations_data.get("conversations", [])
+                            total = conversations_data.get("total_conversations", len(conversations_list))
+                        else:
+                            # Fallback for old format (list directly)
+                            conversations_list = conversations_data if isinstance(conversations_data, list) else []
+                            total = len(conversations_list)
+                        
                         print("✅ Conversations listed successfully!")
-                        print(f"\n📚 Total conversations: {len(conversations_data)}")
+                        print(f"\n📚 Total conversations: {total}")
                         print("\n📋 Conversation Summary:")
-                        for conv in conversations_data[:5]:  # Show first 5
+                        for conv in conversations_list[:5]:  # Show first 5
                             if conv and isinstance(conv, dict):
                                 title = conv.get('title') or 'No title'
                                 title_preview = title[:50] if title else 'No title'
                                 print(f"   ID {conv.get('id', 'N/A')}: {title_preview}...")
                                 print(f"      Messages: {conv.get('message_count', 0)}, Updated: {conv.get('updated_at', 'N/A')[:19] if conv.get('updated_at') else 'N/A'}")
-                        if len(conversations_data) > 5:
-                            print(f"   ... and {len(conversations_data) - 5} more")
+                        if len(conversations_list) > 5:
+                            print(f"   ... and {len(conversations_list) - 5} more")
                 except Exception as e:
                     print(f"❌ Error listing conversations: {e}")
                     import traceback

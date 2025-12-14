@@ -93,3 +93,8 @@ This demonstrates how to connect to and use the MCP server.
 
 The REST API (`app.py`) is still available for backward compatibility. The MCP server (`mcp_server.py`) provides the same functionality but through the MCP protocol for AI agent integration.
 
+
+
+
+
+

@@ -119,7 +119,7 @@ async def list_tools() -> list[Tool]:
         ),
         Tool(
             name="list_conversations",
-            description="List all conversations for a user",
+            description="List all conversations/chats for a user with optional message previews",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -130,6 +130,16 @@ async def list_tools() -> list[Tool]:
                     "password": {
                         "type": "string",
                         "description": "Password for authentication"
+                    },
+                    "include_preview": {
+                        "type": "boolean",
+                        "description": "Include preview of first message (default: false)",
+                        "default": False
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of conversations to return (default: all)",
+                        "default": None
                     }
                 },
                 "required": ["username", "password"]
@@ -298,25 +308,58 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             )]
         
         elif name == "list_conversations":
+            include_preview = arguments.get("include_preview", False)
+            limit = arguments.get("limit")
+            
             conversations = ConversationService.get_user_conversations(db, user.id)
+            
+            # Apply limit if specified
+            if limit and limit > 0:
+                conversations = conversations[:limit]
             
             result = []
             for conv in conversations:
-                message_count = db.query(Message).filter(
+                messages = db.query(Message).filter(
                     Message.conversation_id == conv.id
-                ).count()
+                ).order_by(Message.created_at).all()
                 
-                result.append({
+                message_count = len(messages)
+                
+                conversation_data = {
                     "id": conv.id,
                     "title": conv.title,
                     "created_at": conv.created_at.isoformat(),
                     "updated_at": conv.updated_at.isoformat(),
                     "message_count": message_count
-                })
+                }
+                
+                # Add preview if requested
+                if include_preview and messages:
+                    first_message = messages[0]
+                    preview = first_message.content[:100]  # First 100 chars
+                    if len(first_message.content) > 100:
+                        preview += "..."
+                    conversation_data["first_message_preview"] = preview
+                    conversation_data["first_message_role"] = first_message.role
+                    
+                    # Also add last message info
+                    if len(messages) > 1:
+                        last_message = messages[-1]
+                        last_preview = last_message.content[:100]
+                        if len(last_message.content) > 100:
+                            last_preview += "..."
+                        conversation_data["last_message_preview"] = last_preview
+                        conversation_data["last_message_role"] = last_message.role
+                
+                result.append(conversation_data)
             
             return [TextContent(
                 type="text",
-                text=json.dumps(result, indent=2)
+                text=json.dumps({
+                    "status": "success",
+                    "total_conversations": len(result),
+                    "conversations": result
+                }, indent=2)
             )]
         
         elif name == "get_conversation_messages":

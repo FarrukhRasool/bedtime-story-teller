@@ -99,3 +99,8 @@ MCP Server (your application)
 
 The server doesn't have a "web interface" - it's a protocol server that communicates via standard input/output streams.
 
+
+
+
+
+
