@@ -25,15 +25,22 @@ async def create_story(
     Create a personalized bedtime story based on user's age and preferences
     """
     try:
-        # Get or create conversation
-        conversation = ConversationService.get_or_create_conversation(
-            db, current_user.id, request.conversation_id
-        )
-        
         # Create structured StoryIntent from user data and raw prompt
         story_intent = StoryService.create_story_intent(
             user=current_user,
             raw_prompt=request.prompt
+        )
+        
+        # Determine story source using decision policy (only for new conversations)
+        story_source = None
+        if not request.conversation_id:
+            # New conversation - decide story source based on intent
+            story_source = StoryService.determine_story_source(story_intent)
+        # If continuing conversation, story_source will be None and existing source will be used
+        
+        # Get or create conversation (with story_source for new conversations)
+        conversation = ConversationService.get_or_create_conversation(
+            db, current_user.id, request.conversation_id, story_source
         )
         
         # Convert StoryIntent to LLM prompt
@@ -63,6 +70,7 @@ async def create_story(
             "conversation_id": conversation.id,
             "title": conversation.title,
             "story": story_content,
+            "story_source": conversation.story_source,
             "model": "mistral:latest"
         }
     except ValueError as e:

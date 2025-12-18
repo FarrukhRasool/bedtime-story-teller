@@ -35,6 +35,18 @@ class StoryIntent(BaseModel):
     story_type: Optional[str] = Field(None, description="Type of story (e.g., 'bedtime', 'adventure', 'educational')")
     mood: Optional[str] = Field(None, description="Desired mood (e.g., 'calming', 'exciting', 'funny')")
     length_preference: Optional[str] = Field(None, description="Story length preference (e.g., 'short', 'medium', 'long')")
+    requires_famous_story: bool = Field(default=False, description="Whether the request requires a famous/classic story")
+    personalization: Optional[dict] = Field(None, description="Personalization preferences")
+    
+    def to_dict(self) -> dict:
+        """Convert StoryIntent to dictionary for decision policy"""
+        return {
+            "requiresFamousStory": self.requires_famous_story,
+            "personalization": self.personalization,
+            "favorite_themes": self.favorite_themes,
+            "user_age": self.user_age,
+            "story_type": self.story_type
+        }
     
     def to_prompt(self) -> str:
         """Convert StoryIntent to LLM prompt"""

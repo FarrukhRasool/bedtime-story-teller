@@ -66,9 +66,9 @@ async def mcp_query(
     MCP query endpoint with conversation history support
     """
     try:
-        # Get or create conversation
+        # Get or create conversation (no story_source needed for LLM queries)
         conversation = ConversationService.get_or_create_conversation(
-            db, current_user.id, request.conversation_id
+            db, current_user.id, request.conversation_id, None
         )
         
         # Load conversation history

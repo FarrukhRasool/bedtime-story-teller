@@ -5,6 +5,7 @@ Service for story generation and intent orchestration
 from typing import List, Optional
 from database import User
 from models.schemas import StoryIntent
+from services.decision_policy import decide_story_source
 from config import OLLAMA_BASE_URL, OLLAMA_MODEL
 import httpx
 
@@ -14,7 +15,8 @@ class StoryService:
     
     @staticmethod
     def create_story_intent(user: User, raw_prompt: str, story_type: Optional[str] = None, 
-                           mood: Optional[str] = None, length_preference: Optional[str] = None) -> StoryIntent:
+                           mood: Optional[str] = None, length_preference: Optional[str] = None,
+                           requires_famous_story: bool = False, personalization: Optional[dict] = None) -> StoryIntent:
         """
         Create structured StoryIntent from user data and raw prompt.
         This is the Story Orchestrator Agent that structures the intent.
@@ -24,6 +26,14 @@ class StoryService:
         if user.favorite_themes:
             themes = [t.strip() for t in user.favorite_themes.split(",") if t.strip()]
         
+        # Detect if prompt requires famous story (simple heuristic)
+        # Check for keywords like "classic", "famous", "traditional", "well-known"
+        famous_keywords = ["classic", "famous", "traditional", "well-known", "popular story", 
+                          "fairy tale", "folktale", "legend", "myth"]
+        requires_famous = requires_famous_story or any(
+            keyword in raw_prompt.lower() for keyword in famous_keywords
+        )
+        
         # Create structured intent
         story_intent = StoryIntent(
             user_age=user.age,
@@ -32,10 +42,21 @@ class StoryService:
             raw_prompt=raw_prompt,
             story_type=story_type,
             mood=mood,
-            length_preference=length_preference
+            length_preference=length_preference,
+            requires_famous_story=requires_famous,
+            personalization=personalization if personalization else ({"enabled": True} if themes else None)
         )
         
         return story_intent
+    
+    @staticmethod
+    def determine_story_source(story_intent: StoryIntent) -> str:
+        """
+        Determine story source using decision policy.
+        This is a wrapper around the pure function decide_story_source.
+        """
+        intent_dict = story_intent.to_dict()
+        return decide_story_source(intent_dict)
     
     @staticmethod
     def intent_to_prompt(story_intent: StoryIntent) -> str:

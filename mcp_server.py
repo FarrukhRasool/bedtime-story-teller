@@ -218,13 +218,19 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             prompt = arguments.get("prompt", "")
             conversation_id = arguments.get("conversation_id")
             
-            # Get or create conversation
-            conversation = ConversationService.get_or_create_conversation(
-                db, user.id, conversation_id
-            )
-            
             # Create structured StoryIntent from user data and raw prompt
             story_intent = StoryService.create_story_intent(user=user, raw_prompt=prompt)
+            
+            # Determine story source using decision policy (only for new conversations)
+            story_source = None
+            if not conversation_id:
+                # New conversation - decide story source based on intent
+                story_source = StoryService.determine_story_source(story_intent)
+            
+            # Get or create conversation (with story_source for new conversations)
+            conversation = ConversationService.get_or_create_conversation(
+                db, user.id, conversation_id, story_source
+            )
             
             # Convert StoryIntent to LLM prompt
             personalized_prompt = StoryService.intent_to_prompt(story_intent)
@@ -361,9 +367,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             query = arguments.get("query", "")
             conversation_id = arguments.get("conversation_id")
             
-            # Get or create conversation
+            # Get or create conversation (no story_source needed for LLM queries)
             conversation = ConversationService.get_or_create_conversation(
-                db, user.id, conversation_id
+                db, user.id, conversation_id, None
             )
             
             # Load conversation history

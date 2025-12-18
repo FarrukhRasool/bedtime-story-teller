@@ -16,10 +16,16 @@ class ConversationService:
     def get_or_create_conversation(
         db: Session,
         user_id: int,
-        conversation_id: Optional[int] = None
+        conversation_id: Optional[int] = None,
+        story_source: Optional[str] = None
     ) -> Conversation:
-        """Get existing conversation or create a new one"""
+        """
+        Get existing conversation or create a new one.
+        If continuing a conversation, use existing story_source.
+        If creating new, use provided story_source or default to "AI".
+        """
         if conversation_id:
+            # Continuing existing conversation - use its existing story_source
             conversation = db.query(Conversation).filter(
                 Conversation.id == conversation_id,
                 Conversation.user_id == user_id
@@ -28,12 +34,14 @@ class ConversationService:
                 raise ValueError("Conversation not found or access denied")
             return conversation
         else:
+            # Creating new conversation - use provided story_source or default
             # Before creating a new conversation, ensure user has max 10 conversations
             ConversationService._limit_user_conversations(db, user_id, max_conversations=10)
             
             conversation = Conversation(
                 user_id=user_id,
-                title=None
+                title=None,
+                story_source=story_source or "AI"
             )
             db.add(conversation)
             db.commit()
