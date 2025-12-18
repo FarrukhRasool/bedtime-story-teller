@@ -242,8 +242,12 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
             # Save user message
             ConversationService.save_message(db, conversation.id, "user", prompt)
             
-            # Generate story
-            story_content = await StoryService.generate_story(messages, timeout=120)
+            # Generate story based on story_source
+            story_content = await StoryService.generate_story(
+                messages, 
+                timeout=120,
+                story_source=conversation.story_source
+            )
             
             # Save assistant response
             ConversationService.save_message(db, conversation.id, "assistant", story_content)

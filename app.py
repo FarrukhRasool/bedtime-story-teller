@@ -16,6 +16,41 @@ from config import OLLAMA_BASE_URL, OLLAMA_MODEL
 async def lifespan(app: FastAPI):
     # Startup: Create database tables
     Base.metadata.create_all(bind=engine)
+    
+    # Run migration to add story_source column if needed
+    try:
+        import sqlite3
+        import os
+        BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+        DB_PATH = os.path.join(BASE_DIR, 'bedtime_stories.db')
+        
+        if os.path.exists(DB_PATH):
+            conn = sqlite3.connect(DB_PATH)
+            cursor = conn.cursor()
+            try:
+                # Check if column exists
+                cursor.execute("PRAGMA table_info(conversations)")
+                columns = [column[1] for column in cursor.fetchall()]
+                
+                if 'story_source' not in columns:
+                    # Add the column
+                    cursor.execute("""
+                        ALTER TABLE conversations 
+                        ADD COLUMN story_source TEXT DEFAULT 'AI'
+                    """)
+                    cursor.execute("""
+                        UPDATE conversations 
+                        SET story_source = 'AI' 
+                        WHERE story_source IS NULL
+                    """)
+                    conn.commit()
+            except sqlite3.Error:
+                pass  # Column might already exist or table doesn't exist yet
+            finally:
+                conn.close()
+    except Exception:
+        pass  # Migration failed, but continue startup
+    
     yield
     # Shutdown: (nothing needed for now)
 

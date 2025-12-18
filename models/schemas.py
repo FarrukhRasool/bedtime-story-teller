@@ -2,7 +2,7 @@
 Pydantic schemas for request/response validation
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List
 
 
@@ -22,8 +22,16 @@ class MCPRequest(BaseModel):
 
 
 class StoryRequest(BaseModel):
-    prompt: str
-    conversation_id: Optional[int] = None
+    prompt: str = Field(..., min_length=1, description="Story prompt or request")
+    conversation_id: Optional[int] = Field(None, description="Optional conversation ID to continue existing conversation")
+    
+    @field_validator('prompt')
+    @classmethod
+    def validate_prompt_not_empty(cls, v: str) -> str:
+        """Validate that prompt is not empty or whitespace-only"""
+        if not v or not v.strip():
+            raise ValueError("Prompt cannot be empty or whitespace-only")
+        return v.strip()
 
 
 class StoryIntent(BaseModel):
@@ -111,6 +119,7 @@ class ConversationResponse(BaseModel):
     id: int
     user_id: int
     title: Optional[str]
+    story_source: Optional[str] = "AI"
     created_at: str
     updated_at: str
     message_count: int

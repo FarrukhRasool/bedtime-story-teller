@@ -32,16 +32,26 @@ async def create_story(
         )
         
         # Determine story source using decision policy (only for new conversations)
-        story_source = None
+        intent_decision_source = None  # Decision made from intent
+        story_source = None  # Actual source to use (may be from existing conversation)
+        
         if not request.conversation_id:
             # New conversation - decide story source based on intent
-            story_source = StoryService.determine_story_source(story_intent)
-        # If continuing conversation, story_source will be None and existing source will be used
+            intent_decision_source = StoryService.determine_story_source(story_intent)
+            story_source = intent_decision_source
+        else:
+            # For continuing conversations, get the decision from intent but use existing source
+            intent_decision_source = StoryService.determine_story_source(story_intent)
+            # story_source will be set from existing conversation below
         
         # Get or create conversation (with story_source for new conversations)
         conversation = ConversationService.get_or_create_conversation(
             db, current_user.id, request.conversation_id, story_source
         )
+        
+        # If continuing conversation, use existing source (but keep intent_decision_source for response)
+        if request.conversation_id:
+            story_source = getattr(conversation, 'story_source', 'AI') or 'AI'
         
         # Convert StoryIntent to LLM prompt
         personalized_prompt = StoryService.intent_to_prompt(story_intent)
@@ -55,8 +65,14 @@ async def create_story(
         # Save user message (original prompt, not personalized)
         ConversationService.save_message(db, conversation.id, "user", request.prompt)
         
-        # Generate story
-        story_content = await StoryService.generate_story(messages, timeout=120)
+        # Generate story based on story_source
+        # Handle missing story_source gracefully (for old conversations)
+        story_source = getattr(conversation, 'story_source', 'AI') or 'AI'
+        story_content = await StoryService.generate_story(
+            messages, 
+            timeout=120,
+            story_source=story_source
+        )
         
         # Save assistant response
         ConversationService.save_message(db, conversation.id, "assistant", story_content)
@@ -70,7 +86,8 @@ async def create_story(
             "conversation_id": conversation.id,
             "title": conversation.title,
             "story": story_content,
-            "story_source": conversation.story_source,
+            "story_source": getattr(conversation, 'story_source', 'AI') or 'AI',
+            "intent_decision_source": intent_decision_source or getattr(conversation, 'story_source', 'AI') or 'AI',
             "model": "mistral:latest"
         }
     except ValueError as e:
@@ -113,6 +130,7 @@ async def list_conversations(
             "id": conv.id,
             "user_id": conv.user_id,
             "title": conv.title,
+            "story_source": getattr(conv, 'story_source', 'AI'),  # Handle missing column gracefully
             "created_at": conv.created_at.isoformat(),
             "updated_at": conv.updated_at.isoformat(),
             "message_count": message_count
