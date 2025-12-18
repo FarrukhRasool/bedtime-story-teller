@@ -26,6 +26,47 @@ class StoryRequest(BaseModel):
     conversation_id: Optional[int] = None
 
 
+class StoryIntent(BaseModel):
+    """Structured intent for story generation based on user data"""
+    user_age: int = Field(..., description="Age of the child (0-18)")
+    user_display_name: str = Field(..., description="Child's display name")
+    favorite_themes: List[str] = Field(default_factory=list, description="List of favorite story themes")
+    raw_prompt: str = Field(..., description="Original user request/prompt")
+    story_type: Optional[str] = Field(None, description="Type of story (e.g., 'bedtime', 'adventure', 'educational')")
+    mood: Optional[str] = Field(None, description="Desired mood (e.g., 'calming', 'exciting', 'funny')")
+    length_preference: Optional[str] = Field(None, description="Story length preference (e.g., 'short', 'medium', 'long')")
+    
+    def to_prompt(self) -> str:
+        """Convert StoryIntent to LLM prompt"""
+        age_context = f"for a {self.user_age}-year-old child named {self.user_display_name}"
+        themes_context = ""
+        
+        if self.favorite_themes:
+            themes_context = f" Include themes like: {', '.join(self.favorite_themes)}."
+        
+        story_type_context = ""
+        if self.story_type:
+            story_type_context = f" Make it a {self.story_type} story."
+        
+        mood_context = ""
+        if self.mood:
+            mood_context = f" The story should have a {self.mood} mood."
+        
+        length_context = ""
+        if self.length_preference:
+            length_context = f" Keep it {self.length_preference} in length."
+        
+        prompt = f"""You are a magical bedtime story teller {age_context}. 
+Create an engaging, age-appropriate bedtime story.{themes_context}{story_type_context}{mood_context}{length_context}
+Make it warm, comforting, and suitable for bedtime.
+
+User's request: {self.raw_prompt}
+
+Tell the story:"""
+        
+        return prompt
+
+
 # Authentication Models
 class UserSignup(BaseModel):
     username: str = Field(..., min_length=3, max_length=20, description="Choose a fun username!")

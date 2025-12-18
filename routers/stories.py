@@ -30,10 +30,14 @@ async def create_story(
             db, current_user.id, request.conversation_id
         )
         
-        # Create personalized prompt
-        personalized_prompt = StoryService.create_personalized_prompt(
-            current_user, request.prompt
+        # Create structured StoryIntent from user data and raw prompt
+        story_intent = StoryService.create_story_intent(
+            user=current_user,
+            raw_prompt=request.prompt
         )
+        
+        # Convert StoryIntent to LLM prompt
+        personalized_prompt = StoryService.intent_to_prompt(story_intent)
         
         # Load conversation history
         messages = ConversationService.get_conversation_messages(db, conversation.id)

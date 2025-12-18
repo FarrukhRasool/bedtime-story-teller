@@ -223,8 +223,11 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                 db, user.id, conversation_id
             )
             
-            # Create personalized prompt
-            personalized_prompt = StoryService.create_personalized_prompt(user, prompt)
+            # Create structured StoryIntent from user data and raw prompt
+            story_intent = StoryService.create_story_intent(user=user, raw_prompt=prompt)
+            
+            # Convert StoryIntent to LLM prompt
+            personalized_prompt = StoryService.intent_to_prompt(story_intent)
             
             # Load conversation history
             messages = ConversationService.get_conversation_messages(db, conversation.id)
@@ -269,8 +272,11 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                     text=json.dumps({"error": "Conversation not found or access denied"})
                 )]
             
-            # Create personalized prompt
-            personalized_prompt = StoryService.create_personalized_prompt(user, prompt)
+            # Create structured StoryIntent from user data and raw prompt
+            story_intent = StoryService.create_story_intent(user=user, raw_prompt=prompt)
+            
+            # Convert StoryIntent to LLM prompt
+            personalized_prompt = StoryService.intent_to_prompt(story_intent)
             
             # Load conversation history
             messages = ConversationService.get_conversation_messages(db, conversation.id)
