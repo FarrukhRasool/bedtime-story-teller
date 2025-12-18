@@ -180,27 +180,17 @@ async def main():
                     if result.content:
                         import json
                         conversations_data = json.loads(result.content[0].text)
-                        
-                        # Handle new response structure with status/total_conversations/conversations
-                        if isinstance(conversations_data, dict) and "conversations" in conversations_data:
-                            conversations_list = conversations_data.get("conversations", [])
-                            total = conversations_data.get("total_conversations", len(conversations_list))
-                        else:
-                            # Fallback for old format (list directly)
-                            conversations_list = conversations_data if isinstance(conversations_data, list) else []
-                            total = len(conversations_list)
-                        
                         print("✅ Conversations listed successfully!")
-                        print(f"\n📚 Total conversations: {total}")
+                        print(f"\n📚 Total conversations: {len(conversations_data)}")
                         print("\n📋 Conversation Summary:")
-                        for conv in conversations_list[:5]:  # Show first 5
+                        for conv in conversations_data[:5]:  # Show first 5
                             if conv and isinstance(conv, dict):
                                 title = conv.get('title') or 'No title'
                                 title_preview = title[:50] if title else 'No title'
                                 print(f"   ID {conv.get('id', 'N/A')}: {title_preview}...")
                                 print(f"      Messages: {conv.get('message_count', 0)}, Updated: {conv.get('updated_at', 'N/A')[:19] if conv.get('updated_at') else 'N/A'}")
-                        if len(conversations_list) > 5:
-                            print(f"   ... and {len(conversations_list) - 5} more")
+                        if len(conversations_data) > 5:
+                            print(f"   ... and {len(conversations_data) - 5} more")
                 except Exception as e:
                     print(f"❌ Error listing conversations: {e}")
                     import traceback
