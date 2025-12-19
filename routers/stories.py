@@ -11,6 +11,7 @@ from models.schemas import StoryRequest, ConversationResponse, MessageResponse
 from auth import get_current_user
 from services.story_service import StoryService
 from services.conversation_service import ConversationService
+from services.story_planning_service import StoryPlanningService
 
 router = APIRouter(prefix="/stories", tags=["stories"])
 
@@ -31,18 +32,28 @@ async def create_story(
             raw_prompt=request.prompt
         )
         
-        # Determine story source using decision policy (only for new conversations)
-        intent_decision_source = None  # Decision made from intent
+        # LLM Reasoning Step: Decide story plan using LLM
+        story_plan = await StoryPlanningService.decide_story_plan(
+            user=current_user,
+            user_request=request.prompt,
+            story_intent=story_intent
+        )
+        
+        # Extract decision from LLM reasoning
+        intent_decision_source = story_plan.get("desired_source", "AI")
+        use_gutenberg_tool = story_plan.get("use_gutenberg_tool", False)
+        decision_reason = story_plan.get("reason", "")
+        
+        # Determine actual story source to use
         story_source = None  # Actual source to use (may be from existing conversation)
         
         if not request.conversation_id:
-            # New conversation - decide story source based on intent
-            intent_decision_source = StoryService.determine_story_source(story_intent)
+            # New conversation - use LLM decision
             story_source = intent_decision_source
         else:
-            # For continuing conversations, get the decision from intent but use existing source
-            intent_decision_source = StoryService.determine_story_source(story_intent)
+            # For continuing conversations, use existing source (but keep LLM decision for response)
             # story_source will be set from existing conversation below
+            pass
         
         # Get or create conversation (with story_source for new conversations)
         conversation = ConversationService.get_or_create_conversation(
@@ -88,6 +99,8 @@ async def create_story(
             "story": story_content,
             "story_source": getattr(conversation, 'story_source', 'AI') or 'AI',
             "intent_decision_source": intent_decision_source or getattr(conversation, 'story_source', 'AI') or 'AI',
+            "decision_reason": decision_reason,
+            "use_gutenberg_tool": use_gutenberg_tool,
             "model": "mistral:latest"
         }
     except ValueError as e:

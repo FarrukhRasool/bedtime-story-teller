@@ -265,3 +265,4 @@ class GutenbergTool:
 def create_gutenberg_tool(timeout: int = 30) -> GutenbergTool:
     """Create a GutenbergTool instance"""
     return GutenbergTool(timeout=timeout)
+
