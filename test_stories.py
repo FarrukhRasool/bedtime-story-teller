@@ -76,7 +76,16 @@ def test_list_conversations(token: str):
             result = response.json()
             print(f"✅ Found {len(result)} conversations")
             for conv in result:
-                print(f"   - ID: {conv.get('id')}, Title: {conv.get('title')}, Messages: {conv.get('message_count')}")
+                story_source = conv.get('story_source', 'MISSING')
+                print(f"   - ID: {conv.get('id')}, Title: {conv.get('title')}, Messages: {conv.get('message_count')}, Story Source: {story_source}")
+            
+            # Verify story_source is present in all conversations
+            all_have_source = all('story_source' in conv for conv in result)
+            if all_have_source:
+                print(f"✅ All conversations include 'story_source' field")
+            else:
+                print(f"⚠️  Some conversations are missing 'story_source' field")
+            
             return True
         else:
             print(f"❌ Error: {response.text}")

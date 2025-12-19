@@ -197,3 +197,6 @@ class OllamaTools:
             return f"Fetched story from book ID {book_id} ({text_length} characters):\n\n{text_preview}"
         
         return str(tool_result)
+
+
+
