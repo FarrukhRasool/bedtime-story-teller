@@ -5,6 +5,8 @@ Uses LLM to analyze user request and decide story source
 
 import json
 import os
+import logging
+import re
 from typing import Dict, Optional
 from database import User
 from models.schemas import StoryIntent
@@ -98,14 +100,11 @@ Analyze the request and provide your decision:
                 user_request=user_request
             )
             
-            # Get Gutenberg tools for function calling
-            gutenberg_tools = OllamaTools.get_gutenberg_tools()
-            
-            # Call LLM for reasoning with Gutenberg tools available
+            # Call LLM for reasoning (simplified - no tools needed for planning decision)
             messages = [
                 {
                     "role": "system",
-                    "content": "You are a Story Planning Assistant. You can search and fetch stories from Project Gutenberg if needed. Always respond with valid JSON only."
+                    "content": "You are a Story Planning Assistant. Always respond with ONLY valid JSON, no other text. Your response must be a valid JSON object."
                 },
                 {
                     "role": "user",
@@ -113,40 +112,58 @@ Analyze the request and provide your decision:
                 }
             ]
             
-            # Create tool executor for Gutenberg tools
-            gutenberg_tool_instance = GutenbergTool(timeout=15)
+            # Use simple chat completion (no tools needed for planning decision)
+            llm_response = await LLMService.chat_completion(
+                messages=messages,
+                timeout=30
+            )
+            response_content = llm_response.get("message", {}).get("content", "")
             
-            async def execute_gutenberg_tool(tool_name: str, arguments: dict) -> dict:
-                """Execute Gutenberg tool calls"""
-                return await OllamaTools.execute_tool_call(
-                    tool_name=tool_name,
-                    arguments=arguments,
-                    gutenberg_tool=gutenberg_tool_instance
-                )
+            # Debug: Log the raw response for troubleshooting
+            logging.debug(f"LLM raw response: {response_content[:500]}")
             
-            # Use chat_completion_with_tools to allow LLM to use Gutenberg tools if needed
-            try:
-                llm_response = await LLMService.chat_completion_with_tools(
-                    messages=messages,
-                    tools=gutenberg_tools,
-                    tool_executor=execute_gutenberg_tool,
-                    timeout=30,
-                    max_iterations=3
-                )
-                response_content = llm_response.get("message", {}).get("content", "")
-            finally:
-                await gutenberg_tool_instance.close()
+            # Parse JSON from response - handle various formats
+            original_content = response_content
             
-            # Parse JSON from response
-            # Try to extract JSON if it's wrapped in markdown code blocks
+            # Step 1: Try to extract from markdown code blocks
             if "```json" in response_content:
                 json_start = response_content.find("```json") + 7
                 json_end = response_content.find("```", json_start)
-                response_content = response_content[json_start:json_end].strip()
+                if json_end > json_start:
+                    response_content = response_content[json_start:json_end].strip()
             elif "```" in response_content:
                 json_start = response_content.find("```") + 3
                 json_end = response_content.find("```", json_start)
-                response_content = response_content[json_start:json_end].strip()
+                if json_end > json_start:
+                    response_content = response_content[json_start:json_end].strip()
+            
+            # Step 2: Extract JSON object if not already extracted
+            if not response_content.strip().startswith('{'):
+                # Find the first { and matching }
+                start_idx = response_content.find('{')
+                if start_idx >= 0:
+                    # Find the matching closing brace
+                    brace_count = 0
+                    end_idx = start_idx
+                    for i in range(start_idx, len(response_content)):
+                        if response_content[i] == '{':
+                            brace_count += 1
+                        elif response_content[i] == '}':
+                            brace_count -= 1
+                            if brace_count == 0:
+                                end_idx = i
+                                break
+                    if end_idx > start_idx:
+                        response_content = response_content[start_idx:end_idx+1]
+            
+            # Step 3: Clean up whitespace
+            response_content = response_content.strip()
+            
+            # Step 4: Try regex extraction as last resort
+            if not response_content.startswith('{'):
+                json_match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', original_content, re.DOTALL)
+                if json_match:
+                    response_content = json_match.group(0).strip()
             
             # Parse JSON
             try:
@@ -168,6 +185,10 @@ Analyze the request and provide your decision:
                 }
             except json.JSONDecodeError as e:
                 # If JSON parsing fails, fallback to decision policy
+                logging.warning(f"JSON parsing failed. Original response: {original_content[:200]}")
+                logging.warning(f"Extracted content: {response_content[:200]}")
+                logging.warning(f"JSON error: {str(e)}")
+                
                 from services.decision_policy import decide_story_source
                 if story_intent:
                     intent_dict = story_intent.to_dict()
@@ -195,6 +216,8 @@ Analyze the request and provide your decision:
                 "use_gutenberg_tool": desired_source == "GUTENBERG",
                 "reason": f"LLM reasoning failed, used fallback decision policy. Error: {str(e)}"
             }
+
+
 
 
 

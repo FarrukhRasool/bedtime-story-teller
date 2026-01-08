@@ -8,13 +8,10 @@ Given the user request and context, decide:
 Rules:
 - If the user asks for a famous or classic story, choose GUTENBERG.
 - If personalization is required, choose AI or HYBRID.
-- Output ONLY valid JSON in this format:
+- CRITICAL: Output ONLY valid JSON. No explanations, no markdown, no code blocks. Just the raw JSON object starting with {{ and ending with }}.
 
-{
-  "desired_source": "GUTENBERG | AI | HYBRID",
-  "use_gutenberg_tool": true | false,
-  "reason": "short explanation"
-}
+Required JSON format (output this exact structure):
+{{"desired_source": "GUTENBERG | AI | HYBRID", "use_gutenberg_tool": true | false, "reason": "short explanation"}}
 
 User Context:
 - Age: {user_age}
@@ -22,7 +19,9 @@ User Context:
 - Favorite Themes: {favorite_themes}
 - User Request: {user_request}
 
-Analyze the request and provide your decision:
+Analyze the request and provide your decision as JSON only:
+
+
 
 
 

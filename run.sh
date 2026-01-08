@@ -2,7 +2,7 @@
 # Run the FastAPI MCP server
 
 echo "Starting MCP Server for Local LLM..."
-echo "Make sure Ollama is running on http://localhost:11434"
+echo "Make sure Ollama is running on http://localhost:9000"
 echo ""
 
 # Activate virtual environment if it exists

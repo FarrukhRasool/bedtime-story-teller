@@ -132,8 +132,8 @@ class OllamaTools:
                     format_type=format_type
                 )
                 
-                # Clean the text
-                clean_text = gutenberg_tool.clean_and_extract_story(raw_text)
+                # Clean the text (with LLM fallback)
+                clean_text = await gutenberg_tool.clean_and_extract_story(raw_text, use_llm_fallback=True)
                 
                 # Limit length for response
                 if len(clean_text) > 10000:
@@ -197,6 +197,8 @@ class OllamaTools:
             return f"Fetched story from book ID {book_id} ({text_length} characters):\n\n{text_preview}"
         
         return str(tool_result)
+
+
 
 
 

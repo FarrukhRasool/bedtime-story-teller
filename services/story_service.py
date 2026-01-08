@@ -116,6 +116,74 @@ class StoryService:
             raise Exception(f"Ollama error: {str(e)}")
     
     @staticmethod
+    async def _should_adapt_gutenberg_story(user_prompt: str, timeout: int = 10) -> bool:
+        """
+        Let LLM decide whether to adapt a Gutenberg story based on the user's prompt.
+        
+        Args:
+            user_prompt: The user's original request/prompt
+            timeout: Request timeout in seconds
+        
+        Returns:
+            True if story should be adapted, False if it should be kept original
+        """
+        try:
+            decision_prompt = f"""You are a Story Planning Assistant.
+
+A user has requested a classic story from Project Gutenberg. Based on their request, decide whether the story should be:
+1. ADAPTED - Rewritten for bedtime (age-appropriate, simplified, calming tone)
+2. ORIGINAL - Kept exactly as written (preserve original language and style)
+
+User's request: "{user_prompt}"
+
+Rules:
+- If the user asks for "exact", "original", "as written", "classic version", "authentic" → return ORIGINAL
+- If the user asks for "bedtime", "simplified", "for kids", "age-appropriate" → return ADAPTED
+- If the user asks for a specific classic story by name (e.g., "Alice in Wonderland") → return ORIGINAL
+- If the user asks for "fairy tale" or "story" without specifics → return ADAPTED (for bedtime)
+
+Respond with ONLY one word: "ADAPTED" or "ORIGINAL"."""
+
+            messages = [
+                {
+                    "role": "system",
+                    "content": "You are a Story Planning Assistant. Respond with only one word: ADAPTED or ORIGINAL."
+                },
+                {
+                    "role": "user",
+                    "content": decision_prompt
+                }
+            ]
+            
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                response = await client.post(
+                    f"{OLLAMA_BASE_URL}/api/chat",
+                    json={
+                        "model": OLLAMA_MODEL,
+                        "messages": messages,
+                        "stream": False
+                    }
+                )
+                response.raise_for_status()
+                ollama_response = response.json()
+                decision = ollama_response.get("message", {}).get("content", "").strip().upper()
+                
+                # Parse decision
+                if "ORIGINAL" in decision:
+                    return False
+                elif "ADAPTED" in decision:
+                    return True
+                else:
+                    # Default to adapted if unclear
+                    logging.warning(f"[GUTENBERG] Unclear LLM decision: {decision}, defaulting to ADAPTED")
+                    return True
+                    
+        except Exception as e:
+            # Default to adapted on error
+            logging.warning(f"[GUTENBERG] Error deciding adaptation: {str(e)}, defaulting to ADAPTED")
+            return True
+    
+    @staticmethod
     async def adapt_story_with_llm(
         cleaned_story: str,
         messages: List[dict],
@@ -234,6 +302,7 @@ Please rewrite this story as a beautiful bedtime story, preserving the essence a
         """
         Generate story from Gutenberg based on user's prompt.
         Extracts query from the last user message and searches Gutenberg.
+        LLM decides whether to adapt the story or keep it original based on the prompt.
         """
         try:
             # Extract the raw prompt from the last user message
@@ -265,55 +334,97 @@ Please rewrite this story as a beautiful bedtime story, preserving the essence a
             if not user_prompt:
                 raise Exception("Could not extract user prompt from messages")
             
+            logging.info(f"[GUTENBERG] Extracted user prompt: {user_prompt[:100]}")
+            
+            # Let LLM decide whether to adapt the story based on the prompt
+            should_adapt = await StoryService._should_adapt_gutenberg_story(user_prompt, timeout=10)
+            logging.info(f"[GUTENBERG] LLM decision: adapt_story = {should_adapt}")
+            
             # Initialize Gutenberg tool with shorter timeout for faster fallback
             gutenberg = GutenbergTool(timeout=15)
             
             try:
                 # Search for stories matching the user's request
+                logging.info(f"[GUTENBERG] Searching Gutenberg for: {user_prompt}")
                 search_results = await gutenberg.search_stories(
                     query=user_prompt,
                     language="en",
                     limit=3  # Reduced limit for faster response
                 )
                 
+                logging.info(f"[GUTENBERG] Found {len(search_results)} search results")
+                for i, book in enumerate(search_results, 1):
+                    logging.info(f"[GUTENBERG] Result {i}: {book.get('title')} (ID: {book.get('id')})")
+                
                 if not search_results:
-                    # If no results, fallback to AI generation
+                    logging.warning("[GUTENBERG] No search results, falling back to AI")
                     return await StoryService._generate_from_ai(messages, timeout)
                 
                 # Try to fetch and clean the first suitable story
                 for book in search_results[:2]:  # Try only first 2 books for speed
                     try:
+                        book_id = book["id"]
+                        book_title = book.get("title", "Unknown")
+                        logging.info(f"[GUTENBERG] Fetching book ID {book_id}: {book_title}")
+                        
                         # Fetch the story text
-                        raw_text = await gutenberg.fetch_story_text(book["id"])
+                        raw_text = await gutenberg.fetch_story_text(book_id)
+                        logging.info(f"[GUTENBERG] Fetched raw text: {len(raw_text)} characters")
                         
-                        # Clean and extract the story
-                        clean_story = gutenberg.clean_and_extract_story(raw_text)
+                        # Clean and extract the story (with LLM fallback and user prompt for story selection)
+                        clean_story = await gutenberg.clean_and_extract_story(raw_text, use_llm_fallback=True, user_prompt=user_prompt)
+                        logging.info(f"[GUTENBERG] Cleaned story: {len(clean_story)} characters")
                         
-                        # Limit story length for bedtime stories (max 10000 chars before adaptation)
-                        # We'll let the LLM decide the final length during adaptation
-                        if len(clean_story) > 10000:
-                            clean_story = clean_story[:10000] + "..."
+                        # Validate we got actual story content
+                        if not clean_story or len(clean_story) < 100:
+                            logging.warning(f"[GUTENBERG] Cleaned story is empty or too short, trying next book")
+                            continue
                         
-                        # Adapt the story with LLM for bedtime
-                        adapted_story = await StoryService.adapt_story_with_llm(
-                            cleaned_story=clean_story,
-                            messages=messages,
-                            timeout=timeout
-                        )
+                        # Check if we got actual content (not just legal notice)
+                        if "project gutenberg" in clean_story.lower()[:500] and len(clean_story) < 2000:
+                            # Likely got only legal notice, try next book
+                            logging.warning(f"[GUTENBERG] Cleaned story appears to be only legal notice, trying next book")
+                            continue
                         
-                        # Return the adapted story
-                        return adapted_story
+                        # Adapt the story if LLM decided to adapt
+                        if should_adapt:
+                            # Limit story length for bedtime stories (max 10000 chars before adaptation)
+                            # We'll let the LLM decide the final length during adaptation
+                            if len(clean_story) > 10000:
+                                clean_story = clean_story[:10000] + "..."
+                                logging.info(f"[GUTENBERG] Truncated story to 10000 chars for adaptation")
+                            
+                            # Adapt the story with LLM for bedtime
+                            logging.info(f"[GUTENBERG] Adapting story with LLM for bedtime...")
+                            adapted_story = await StoryService.adapt_story_with_llm(
+                                cleaned_story=clean_story,
+                                messages=messages,
+                                timeout=timeout
+                            )
+                            logging.info(f"[GUTENBERG] Adapted story: {len(adapted_story)} characters")
+                            
+                            # Return the adapted story
+                            return adapted_story
+                        else:
+                            # Return exact story (no adaptation)
+                            logging.info(f"[GUTENBERG] Returning exact story (no adaptation): {len(clean_story)} characters")
+                            # Limit length for response (max 50000 chars for exact stories)
+                            if len(clean_story) > 50000:
+                                clean_story = clean_story[:50000] + "..."
+                            return clean_story
                         
                     except Exception as e:
                         # If this book fails, try the next one
+                        logging.warning(f"[GUTENBERG] Failed to process book {book.get('id')}: {str(e)}")
                         continue
                 
                 # If all books failed, fallback to AI
+                logging.warning("[GUTENBERG] All books failed, falling back to AI")
                 return await StoryService._generate_from_ai(messages, timeout)
                 
             except Exception as e:
                 # If Gutenberg tool fails completely, fallback to AI
-                logging.warning(f"Gutenberg tool error: {str(e)}")
+                logging.warning(f"[GUTENBERG] Tool error: {str(e)}")
                 return await StoryService._generate_from_ai(messages, timeout)
             finally:
                 try:
@@ -324,6 +435,6 @@ Please rewrite this story as a beautiful bedtime story, preserving the essence a
         except Exception as e:
             # If Gutenberg fails, fallback to AI generation
             # Log the error for debugging but don't fail the request
-            logging.warning(f"Gutenberg generation failed, falling back to AI: {str(e)}")
+            logging.warning(f"[GUTENBERG] Generation failed, falling back to AI: {str(e)}")
             return await StoryService._generate_from_ai(messages, timeout)
 
