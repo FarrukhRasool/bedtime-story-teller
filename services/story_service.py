@@ -336,9 +336,9 @@ Please rewrite this story as a beautiful bedtime story, preserving the essence a
             
             logging.info(f"[GUTENBERG] Extracted user prompt: {user_prompt[:100]}")
             
-            # Let LLM decide whether to adapt the story based on the prompt
-            should_adapt = await StoryService._should_adapt_gutenberg_story(user_prompt, timeout=10)
-            logging.info(f"[GUTENBERG] LLM decision: adapt_story = {should_adapt}")
+            # When GUTENBERG is selected, always return the exact story without adaptation
+            # This preserves the original classic stories as they were written
+            logging.info(f"[GUTENBERG] Will return exact story (no adaptation for Gutenberg stories)")
             
             # Initialize Gutenberg tool with shorter timeout for faster fallback
             gutenberg = GutenbergTool(timeout=15)
@@ -386,32 +386,16 @@ Please rewrite this story as a beautiful bedtime story, preserving the essence a
                             logging.warning(f"[GUTENBERG] Cleaned story appears to be only legal notice, trying next book")
                             continue
                         
-                        # Adapt the story if LLM decided to adapt
-                        if should_adapt:
-                            # Limit story length for bedtime stories (max 10000 chars before adaptation)
-                            # We'll let the LLM decide the final length during adaptation
-                            if len(clean_story) > 10000:
-                                clean_story = clean_story[:10000] + "..."
-                                logging.info(f"[GUTENBERG] Truncated story to 10000 chars for adaptation")
-                            
-                            # Adapt the story with LLM for bedtime
-                            logging.info(f"[GUTENBERG] Adapting story with LLM for bedtime...")
-                            adapted_story = await StoryService.adapt_story_with_llm(
-                                cleaned_story=clean_story,
-                                messages=messages,
-                                timeout=timeout
-                            )
-                            logging.info(f"[GUTENBERG] Adapted story: {len(adapted_story)} characters")
-                            
-                            # Return the adapted story
-                            return adapted_story
-                        else:
-                            # Return exact story (no adaptation)
-                            logging.info(f"[GUTENBERG] Returning exact story (no adaptation): {len(clean_story)} characters")
-                            # Limit length for response (max 50000 chars for exact stories)
-                            if len(clean_story) > 50000:
-                                clean_story = clean_story[:50000] + "..."
-                            return clean_story
+                        # Always return the exact story from Gutenberg without any adaptation
+                        # This preserves the original classic stories as they were written
+                        logging.info(f"[GUTENBERG] Returning exact story from Gutenberg (no adaptation): {len(clean_story)} characters")
+                        
+                        # Limit length for response (max 50000 chars for exact stories)
+                        if len(clean_story) > 50000:
+                            clean_story = clean_story[:50000] + "..."
+                            logging.info(f"[GUTENBERG] Story truncated to 50000 characters")
+                        
+                        return clean_story
                         
                     except Exception as e:
                         # If this book fails, try the next one

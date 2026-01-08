@@ -36,24 +36,23 @@
 - **Purpose**: Remove Gutenberg headers, footers, metadata
 - **Returns**: Cleaned story text
 
-#### Step 4: Adapt Story with LLM ⚠️ **THIS IS THE ISSUE**
-- **Method**: `StoryService.adapt_story_with_llm()`
-- **Ollama Endpoint**: `POST http://localhost:9000/api/chat`
-- **Purpose**: Rewrite the story for bedtime
-- **Problem**: This ADAPTS/REWRITES the story instead of returning the exact story
+#### Step 4: Return Exact Story ✅
+- **Action**: Return the cleaned story exactly as-is
+- **Purpose**: Preserve the original classic stories without modification
+- **Note**: No adaptation is performed - stories are returned in their original form
 
-### 3. Return Adapted Story
-- The adapted (rewritten) story is returned, not the original
+### 3. Return Exact Story
+- The exact story from Gutenberg is returned, preserving the original text
 
-## The Problem
+## Current Implementation
 
-**When GUTENBERG is selected, the story is being ADAPTED by the LLM instead of returned as-is.**
+**When GUTENBERG is selected, the story is returned EXACTLY as it was written.**
 
 The flow is:
 1. ✅ Search Gutenberg → Find book
 2. ✅ Fetch exact story text → Get original
-3. ✅ Clean story → Remove headers/footers
-4. ❌ **Adapt with LLM → REWRITES the story** (This changes the original!)
+3. ✅ Clean story → Remove headers/footers/metadata only
+4. ✅ **Return exact story** → Original text preserved (no rewriting)
 
 ## Endpoints Summary
 
@@ -63,44 +62,49 @@ The flow is:
 | Search | Gutendex | `GET https://gutendex.com/books/?search=...` | Search for books |
 | Metadata | Gutendex | `GET https://gutendex.com/books/{id}/` | Get download URLs |
 | Fetch | Gutenberg | `GET {download_url}` | Get raw text |
-| Adapt | Ollama | `POST http://localhost:9000/api/chat` | **Rewrite story** ⚠️ |
+| Return | - | - | **Return exact story** ✅ |
 
-## Solution Options
+## Implementation Details
 
-### Option 1: Return Exact Story (No Adaptation)
-Remove the adaptation step for GUTENBERG stories:
+### Story Selection from Collections
+When a Gutenberg book contains multiple stories (like "Hans Andersen's Fairy Tales"):
+- The LLM analyzes the user's prompt
+- Identifies all available stories in the collection
+- Selects the story that best matches the user's request
+- Extracts only that selected story
+- Returns it exactly as written (no adaptation)
 
-```python
-# In _generate_from_gutenberg(), replace:
-adapted_story = await StoryService.adapt_story_with_llm(...)
-return adapted_story
+### Text Cleaning Process
+The cleaning process removes:
+- Legal notices and copyright information
+- Project Gutenberg headers and footers
+- START/END markers
+- Website URLs and references
+- Metadata (Title, Author, Release Date, etc.)
 
-# With:
-return clean_story  # Return exact story
-```
+**Important**: Only structural elements are removed. The actual story content remains unchanged.
 
-### Option 2: Make Adaptation Optional
-Add a flag to control whether to adapt:
+## Logging
 
-```python
-# Return exact story if user wants it
-if return_exact:
-    return clean_story
-else:
-    return await StoryService.adapt_story_with_llm(...)
-```
-
-### Option 3: Only Adapt for Age Appropriateness
-Keep adaptation but make it minimal (only for language simplification, not full rewrite).
-
-## Logging Added
-
-I've added detailed logging to track:
+Detailed logging tracks:
 - User prompt extraction
 - Gutenberg search queries and results
 - Book fetching (ID, title, text length)
-- Story cleaning
-- Adaptation process
+- Story cleaning and extraction
+- Story selection from collections (if applicable)
+- Exact story return (no adaptation)
 
 Check server logs for `[GUTENBERG]` prefix to see the flow.
+
+## Example Flow
+
+**User Request**: "Tell me the story of Alice in Wonderland"
+
+1. LLM decides: `story_source = "GUTENBERG"`
+2. Search Gutenberg: Finds "Alice's Adventures in Wonderland" (ID: 11)
+3. Fetch text: Gets raw text from Gutenberg
+4. Clean text: Removes headers/footers, keeps story content
+5. Return: Exact story as written by Lewis Carroll
+
+**Result**: User receives the original, unmodified classic story.
 

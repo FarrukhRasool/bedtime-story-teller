@@ -6,4 +6,6 @@ python-jose[cryptography]>=3.3.0
 bcrypt>=4.0.0
 python-multipart>=0.0.6
 sqlalchemy>=2.0.0
+gutenberg-cleaner>=0.1.0
+nltk>=3.8.0
 

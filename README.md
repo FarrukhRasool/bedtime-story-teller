@@ -5,6 +5,10 @@ A magical bedtime story application for children (ages 0-18) built with FastAPI,
 ## 🚀 Features
 
 - **Personalized Story Generation**: Stories customized based on child's age and favorite themes
+- **Intelligent Story Source Selection**: AI automatically chooses between AI-generated, Gutenberg classics, or hybrid stories
+- **Project Gutenberg Integration**: Access to thousands of classic stories from Project Gutenberg
+- **Smart Story Selection**: LLM selects the most appropriate story from collections based on user prompts
+- **Story Adaptation**: LLM can adapt classic stories for bedtime (age-appropriate, simplified, calming tone)
 - **Per-User Conversation History**: Each user has isolated conversation history
 - **JWT Authentication**: Secure user authentication with 30-day token expiration
 - **Local LLM Integration**: Uses Ollama with Mistral model for privacy and offline capability
@@ -43,8 +47,12 @@ mcp-app/
 ├── services/                    # Business logic layer
 │   ├── __init__.py
 │   ├── story_service.py        # Story generation & personalization
+│   ├── story_planning_service.py # LLM-based story source planning
 │   ├── conversation_service.py # Conversation management
-│   └── llm_service.py          # LLM interaction logic
+│   ├── llm_service.py          # LLM interaction logic
+│   ├── gutenberg_tool.py       # Project Gutenberg integration
+│   ├── ollama_tools.py         # Ollama function calling tools
+│   └── decision_policy.py      # Story source decision logic
 │
 ├── test_auth.py                # Authentication tests
 ├── test_stories.py             # Story & conversation tests
@@ -111,9 +119,11 @@ mcp-app/
 
 2. **Verify Ollama is running:**
    ```bash
-   curl http://localhost:11434/v1/models
+   curl http://localhost:9000/v1/models
    ```
    You should see your Mistral model listed.
+   
+   **Note**: The default Ollama port is now `9000` (configurable in `config.py`).
 
 3. **Start the FastAPI server:**
    ```bash
@@ -135,9 +145,12 @@ mcp-app/
    # Test stories and conversations
    python test_stories.py
    
-   # Test LLM connection
-   python test_client.py
-   ```
+# Test LLM connection
+python test_client.py
+
+# Test Gutenberg integration and story selection
+python test_gutenberg_cleaning.py
+```
 
 ### API Endpoints
 
@@ -186,10 +199,23 @@ curl http://localhost:8000/auth/me \
   -H "Authorization: Bearer TOKEN"
 
 # Create a personalized story (requires authentication)
+# The system will automatically choose the best source (AI, Gutenberg, or Hybrid)
 curl -X POST http://localhost:8000/stories/create \
   -H "Authorization: Bearer TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"prompt": "Tell me a bedtime story about a brave knight"}'
+
+# Request a classic story (will use Gutenberg)
+curl -X POST http://localhost:8000/stories/create \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Tell me the story of Alice in Wonderland"}'
+
+# Request a story from a collection (LLM will select the best match)
+curl -X POST http://localhost:8000/stories/create \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Tell me a bedtime story about a duck"}'
 
 # Continue a story (use conversation_id from previous response)
 curl -X POST http://localhost:8000/stories/create \
@@ -242,16 +268,18 @@ See [STRUCTURE.md](STRUCTURE.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for deta
 Environment variables (optional, defaults provided):
 
 ```bash
-export OLLAMA_BASE_URL=http://localhost:11434
+export OLLAMA_BASE_URL=http://localhost:9000
 export OLLAMA_MODEL=mistral:latest
 ```
 
 Or create a `.env` file:
 
 ```
-OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_BASE_URL=http://localhost:9000
 OLLAMA_MODEL=mistral:latest
 ```
+
+**Note**: Default Ollama port is `9000`. Update `config.py` if your Ollama runs on a different port.
 
 ## ✨ Key Features
 
@@ -273,11 +301,27 @@ OLLAMA_MODEL=mistral:latest
 - Conversation context is maintained
 - Automatic conversation management
 
-### Personalized Story Generation
+### Intelligent Story Generation
+
+#### Story Source Selection
+The system intelligently selects the best story source based on user intent:
+- **AI-Generated**: For personalized, custom stories with specific themes
+- **Gutenberg**: For famous classic stories (e.g., "Alice in Wonderland", "Pride and Prejudice")
+- **Hybrid**: Combines classic stories with personalization
+
+#### Project Gutenberg Integration
+- **Automatic Story Selection**: When a Gutenberg collection is fetched, the LLM automatically selects the most appropriate story based on the user's prompt
+  - Example: User asks for "a bedtime story about a duck" → System selects "The Ugly Duckling" from Hans Andersen's collection
+- **Smart Text Cleaning**: Removes legal notices, metadata, and boilerplate automatically
+- **Story Adaptation**: LLM can adapt classic stories for bedtime (simplified, age-appropriate, calming tone)
+- **Collection Support**: Handles story collections (e.g., "Hans Andersen's Fairy Tales") and extracts individual stories
+
+#### Personalized Story Generation
 - Stories customized based on user's age (0-18)
 - Uses favorite themes from user profile
 - Age-appropriate content generation
 - Warm and comforting bedtime stories
+- Conversation context maintained across story sessions
 
 ### Child-Safe Design
 - Age validation (0-18 years)
@@ -318,6 +362,10 @@ Once the server is running, visit:
 
 ## 🛣️ Roadmap
 
+- [x] Project Gutenberg integration
+- [x] Intelligent story source selection
+- [x] Story collection support with LLM-based selection
+- [x] Story adaptation for bedtime
 - [ ] Add story illustrations/image generation
 - [ ] Implement parent dashboard
 - [ ] Add story categories and filtering
@@ -330,8 +378,10 @@ Once the server is running, visit:
 - **FastAPI**: Modern, fast web framework for building APIs
 - **SQLAlchemy**: SQL toolkit and ORM
 - **Pydantic**: Data validation using Python type annotations
-- **Ollama**: Local LLM runtime
+- **Ollama**: Local LLM runtime with function calling support
 - **Mistral**: Open-source LLM model
+- **Project Gutenberg**: Integration via Gutendex API
+- **HTTPX**: Async HTTP client for API requests
 - **JWT**: JSON Web Tokens for authentication
 - **bcrypt**: Password hashing
 
@@ -339,6 +389,7 @@ Once the server is running, visit:
 
 - [STRUCTURE.md](STRUCTURE.md) - Detailed project structure
 - [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture and design decisions
+- [GUTENBERG_FLOW.md](GUTENBERG_FLOW.md) - Gutenberg story retrieval and adaptation flow
 
 ## 🤝 Contributing
 
@@ -353,6 +404,8 @@ This project is open source and available under the MIT License.
 - [FastAPI Documentation](https://fastapi.tiangolo.com/)
 - [MCP Documentation](https://modelcontextprotocol.io)
 - [Ollama Documentation](https://ollama.ai/docs)
+- [Project Gutenberg](https://www.gutenberg.org/)
+- [Gutendex API](https://gutendex.com/) - Gutenberg metadata API
 - [SQLAlchemy Documentation](https://docs.sqlalchemy.org/)
 
 ## 👤 Author
@@ -361,5 +414,58 @@ Created with ❤️ for children's bedtime stories
 
 ---
 
-**Note**: Make sure Ollama is running before starting the application. The app requires a local Ollama instance with the Mistral model installed.
+## 📝 How Story Selection Works
+
+### Story Source Decision Process
+
+1. **User Intent Analysis**: The LLM analyzes the user's prompt to determine intent
+2. **Source Selection**: Based on intent, the system chooses:
+   - **GUTENBERG**: For requests like "Tell me the story of Alice in Wonderland" or "I want to hear a classic fairy tale"
+   - **AI**: For personalized requests like "Tell me a story about a brave princess who loves space"
+   - **HYBRID**: For requests that combine themes with classic stories
+
+3. **Gutenberg Story Retrieval**:
+   - Searches Project Gutenberg via Gutendex API
+   - Fetches the raw text from Gutenberg mirrors
+   - **Smart Cleaning**: Removes legal notices, metadata, and boilerplate
+   - **Collection Handling**: If the book contains multiple stories, the LLM:
+     - Identifies all available stories
+     - Selects the one that best matches the user's prompt
+     - Extracts only that story
+
+4. **Story Adaptation** (Optional):
+   - The LLM can adapt classic stories for bedtime
+   - Simplifies language, adjusts tone, makes it age-appropriate
+   - Decision is made automatically based on the user's prompt
+
+### Example Flows
+
+**Example 1: Classic Story Request**
+```
+User: "Tell me the story of Alice in Wonderland"
+→ Source: GUTENBERG
+→ Fetches: Alice's Adventures in Wonderland
+→ Returns: Original or adapted version (based on prompt)
+```
+
+**Example 2: Story from Collection**
+```
+User: "Tell me a bedtime story about a duck"
+→ Source: GUTENBERG
+→ Fetches: Hans Andersen's Fairy Tales (collection)
+→ LLM selects: "The Ugly Duckling"
+→ Returns: The selected story, cleaned and ready
+```
+
+**Example 3: Personalized Story**
+```
+User: "Tell me a story about a brave astronaut princess"
+→ Source: AI
+→ Generates: Custom story with personalization
+→ Returns: Unique, personalized bedtime story
+```
+
+---
+
+**Note**: Make sure Ollama is running on port 9000 (or configure it in `config.py`) before starting the application. The app requires a local Ollama instance with the Mistral model installed.
 

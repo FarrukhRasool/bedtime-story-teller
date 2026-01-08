@@ -10,6 +10,29 @@ from typing import List, Dict, Optional
 from urllib.parse import quote
 from config import OLLAMA_BASE_URL, OLLAMA_MODEL
 
+try:
+    from gutenberg_cleaner import super_cleaner
+    # gutenberg-cleaner requires NLTK, so ensure it's available
+    import nltk
+    # Download required NLTK data if not available
+    try:
+        nltk.data.find('tokenizers/punkt_tab')
+    except LookupError:
+        logging.info("[GUTENBERG] Downloading required NLTK data (punkt_tab)...")
+        try:
+            nltk.download('punkt_tab', quiet=True)
+            logging.info("[GUTENBERG] NLTK data downloaded successfully")
+        except Exception as nltk_err:
+            logging.warning(f"[GUTENBERG] Failed to download NLTK data: {str(nltk_err)}")
+            raise
+    GUTENBERG_CLEANER_AVAILABLE = True
+except ImportError as e:
+    GUTENBERG_CLEANER_AVAILABLE = False
+    logging.warning(f"[GUTENBERG] gutenberg-cleaner library not available: {str(e)}. Using fallback cleaning method.")
+except Exception as e:
+    GUTENBERG_CLEANER_AVAILABLE = False
+    logging.warning(f"[GUTENBERG] Failed to initialize gutenberg-cleaner: {str(e)}. Using fallback cleaning method.")
+
 
 class GutenbergTool:
     """
@@ -178,13 +201,12 @@ class GutenbergTool:
     async def clean_and_extract_story(self, raw_text: str, use_llm_fallback: bool = True, user_prompt: str = None) -> str:
         """
         Clean raw Gutenberg text by removing headers, footers, and metadata.
-        Extracts only the actual story content between START and END markers.
-        Uses LLM as fallback if regex cleaning fails or returns invalid content.
+        Uses gutenberg-cleaner library for robust cleaning, with LLM fallback for story selection from collections.
         If the text contains multiple stories, LLM will select the most appropriate one.
         
         Args:
             raw_text: Raw text from Gutenberg
-            use_llm_fallback: If True, use LLM cleaning when regex fails (default: True)
+            use_llm_fallback: If True, use LLM cleaning when library fails or for collections (default: True)
             user_prompt: User's original request (used to select story from collections)
             
         Returns:
@@ -193,6 +215,82 @@ class GutenbergTool:
         if not raw_text:
             return ""
         
+        # First, try using gutenberg-cleaner library if available
+        if GUTENBERG_CLEANER_AVAILABLE:
+            try:
+                logging.info("[GUTENBERG] Using gutenberg-cleaner library for cleaning...")
+                # Ensure NLTK data is available before calling super_cleaner
+                try:
+                    import nltk
+                    nltk.data.find('tokenizers/punkt_tab')
+                except (ImportError, LookupError):
+                    # Try to download if missing
+                    try:
+                        import nltk
+                        logging.info("[GUTENBERG] Downloading NLTK punkt_tab data...")
+                        nltk.download('punkt_tab', quiet=True)
+                        logging.info("[GUTENBERG] NLTK data downloaded successfully")
+                    except Exception as nltk_err:
+                        logging.warning(f"[GUTENBERG] NLTK data unavailable: {str(nltk_err)}. Falling back to manual cleaning.")
+                        raise Exception(f"NLTK data required but unavailable: {str(nltk_err)}")
+                
+                cleaned_text = super_cleaner(raw_text)
+                
+                # Remove [deleted] markers and clean up excessive blank lines
+                # The library marks removed content with [deleted], but we want clean text
+                cleaned_text = re.sub(r'\[deleted\]', '', cleaned_text, flags=re.IGNORECASE)
+                # Remove lines that are only [deleted] or whitespace
+                lines = cleaned_text.split('\n')
+                cleaned_lines = []
+                for line in lines:
+                    stripped = line.strip()
+                    if stripped and stripped.lower() != '[deleted]':
+                        cleaned_lines.append(line)
+                cleaned_text = '\n'.join(cleaned_lines)
+                # Remove excessive blank lines (more than 2 consecutive)
+                cleaned_text = re.sub(r'\n{3,}', '\n\n', cleaned_text)
+                # Remove leading/trailing whitespace
+                cleaned_text = cleaned_text.strip()
+                
+                # Check if this looks like a collection of stories
+                # If user_prompt is provided and we detect multiple stories, use LLM to select
+                if user_prompt and len(cleaned_text) > 1000:
+                    # Check for multiple ALL CAPS titles (story collection indicator)
+                    title_pattern = r'^[A-Z][A-Z\s]{10,}$'
+                    potential_titles = []
+                    lines = cleaned_text.split('\n')
+                    for i, line in enumerate(lines[:200]):  # Check first 200 lines
+                        stripped = line.strip()
+                        if len(stripped) > 10 and re.match(title_pattern, stripped) and len(stripped.split()) >= 2:
+                            if not any(keyword in stripped.lower() for keyword in ['project gutenberg', 'copyright', 'license', 'ebook', 'start of', 'end of']):
+                                potential_titles.append((i, stripped))
+                    
+                    is_collection = len(potential_titles) >= 2
+                    
+                    if is_collection:
+                        logging.info(f"[GUTENBERG] Detected story collection ({len(potential_titles)} stories), using LLM to select appropriate story...")
+                        # Use LLM to select the best story from the collection
+                        llm_selected = await self.clean_with_llm(raw_text, user_prompt=user_prompt, timeout=60)
+                        if llm_selected and len(llm_selected) > 100:
+                            # Limit to 5000 characters
+                            if len(llm_selected) > 5000:
+                                llm_selected = llm_selected[:4997] + "..."
+                            logging.info(f"[GUTENBERG] LLM selected story: {len(llm_selected)} characters")
+                            return llm_selected
+                
+                # Library cleaning succeeded
+                if cleaned_text and len(cleaned_text) > 100:
+                    # Limit to 5000 characters
+                    if len(cleaned_text) > 5000:
+                        cleaned_text = cleaned_text[:4997] + "..."
+                    logging.info(f"[GUTENBERG] Library cleaned text: {len(cleaned_text)} characters")
+                    return cleaned_text
+                else:
+                    logging.warning("[GUTENBERG] Library cleaning returned empty or too short, falling back to manual cleaning...")
+            except Exception as e:
+                logging.warning(f"[GUTENBERG] Library cleaning failed: {str(e)}, falling back to manual cleaning...")
+        
+        # Fallback to manual cleaning if library is not available or failed
         text = raw_text
         
         # Strategy: Find content between START and END markers
@@ -289,7 +387,7 @@ class GutenbergTool:
             logging.warning(f"[GUTENBERG] Cleaned text too short ({len(text)} chars), might be metadata only")
             if use_llm_fallback:
                 logging.info(f"[GUTENBERG] Attempting LLM-based cleaning as fallback...")
-                llm_cleaned = await self.clean_with_llm(raw_text)
+                llm_cleaned = await self.clean_with_llm(raw_text, user_prompt=user_prompt)
                 if llm_cleaned and len(llm_cleaned) > 100:
                     return llm_cleaned
             return ""
@@ -309,7 +407,7 @@ class GutenbergTool:
             logging.warning(f"[GUTENBERG] Text appears to be only legal notice ({legal_count} legal keywords, {len(text)} chars)")
             if use_llm_fallback:
                 logging.info(f"[GUTENBERG] Attempting LLM-based cleaning as fallback...")
-                llm_cleaned = await self.clean_with_llm(raw_text)
+                llm_cleaned = await self.clean_with_llm(raw_text, user_prompt=user_prompt)
                 if llm_cleaned and len(llm_cleaned) > 100:
                     return llm_cleaned
             return ""
