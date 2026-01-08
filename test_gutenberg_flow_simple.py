@@ -77,7 +77,7 @@ async def test_gutenberg_methods():
         # Test 3: clean_and_extract_story
         print("Test 3: clean_and_extract_story()...")
         try:
-            clean_text = gutenberg.clean_and_extract_story(raw_text)
+            clean_text = await gutenberg.clean_and_extract_story(raw_text)
             if clean_text:
                 print(f"✅ clean_and_extract_story() working! Cleaned to {len(clean_text)} characters")
                 print(f"   Preview: {clean_text[:150]}...")
@@ -223,7 +223,7 @@ async def test_full_gutenberg_flow():
         
         # Step 3: Clean
         print("Step 3: Cleaning and extracting story...")
-        clean_story = gutenberg.clean_and_extract_story(raw_text)
+        clean_story = await gutenberg.clean_and_extract_story(raw_text)
         
         # Limit for bedtime story
         if len(clean_story) > 5000:

@@ -70,7 +70,7 @@ async def test_real_api():
         if raw_text:
             print("Test 3: Cleaning fetched text...")
             try:
-                clean_text = tool.clean_and_extract_story(raw_text)
+                clean_text = await tool.clean_and_extract_story(raw_text)
                 if clean_text:
                     print(f"✅ Clean successful! Cleaned text: {len(clean_text)} characters")
                     print(f"   Preview: {clean_text[:150]}...")

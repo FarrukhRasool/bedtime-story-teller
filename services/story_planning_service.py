@@ -11,9 +11,6 @@ from typing import Dict, Optional
 from database import User
 from models.schemas import StoryIntent
 from services.llm_service import LLMService
-from services.ollama_tools import OllamaTools
-from services.gutenberg_tool import GutenbergTool
-from config import OLLAMA_MODEL
 
 
 class StoryPlanningService:

@@ -80,12 +80,6 @@ class ConversationService:
         db.commit()
     
     @staticmethod
-    def set_conversation_title(db: Session, conversation: Conversation, title: str):
-        """Set conversation title"""
-        conversation.title = title
-        db.commit()
-    
-    @staticmethod
     def auto_generate_title(db: Session, conversation: Conversation, story_content: str):
         """Auto-generate title from story content if no title exists"""
         if not conversation.title and story_content:

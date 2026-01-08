@@ -108,7 +108,7 @@ async def test_gutenberg_flow():
             
             # Test clean_and_extract_story
             print("   3c. Testing clean_and_extract_story()...")
-            clean_text = gutenberg.clean_and_extract_story(raw_text)
+            clean_text = await gutenberg.clean_and_extract_story(raw_text)
             if clean_text:
                 print(f"   ✅ clean_and_extract_story() working! Cleaned to {len(clean_text)} characters")
                 print(f"      Preview: {clean_text[:150]}...")

@@ -18,7 +18,7 @@ async def test_gutenberg_tool():
     try:
         # Test 1: Search for books
         print("Test 1: Searching for 'Alice in Wonderland'...")
-        results = await tool.search("Alice in Wonderland", language="en", limit=3)
+        results = await tool.search_stories("Alice in Wonderland", language="en", limit=3)
         print(f"✅ Found {len(results)} results")
         for i, book in enumerate(results, 1):
             print(f"   {i}. {book['title']} by {', '.join(book['authors'])} (ID: {book['id']})")
@@ -38,7 +38,7 @@ async def test_gutenberg_tool():
         
         # Test 3: Clean text
         print("Test 3: Cleaning text...")
-        clean_text = tool.clean_and_extract_story(raw_text)
+        clean_text = await tool.clean_and_extract_story(raw_text)
         print(f"✅ Cleaned text: {len(clean_text)} characters")
         print(f"   Preview: {clean_text[:200]}...")
         print()

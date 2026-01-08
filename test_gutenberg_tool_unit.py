@@ -174,11 +174,11 @@ Title: Alice's Adventures in Wonderland
 Author: Lewis Carroll
 
 Chapter 1
-Alice was beginning to get very tired of sitting by her sister on the bank...
+Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, and what is the use of a book, thought Alice, without pictures or conversations?
 
 *** END OF THE PROJECT GUTENBERG EBOOK ALICE IN WONDERLAND ***"""
         
-        clean_text = self.tool.clean_and_extract_story(raw_text)
+        clean_text = asyncio.run(self.tool.clean_and_extract_story(raw_text, use_llm_fallback=False))
         
         # Assertions
         self.assertNotIn("START OF THE PROJECT GUTENBERG", clean_text)
@@ -193,9 +193,9 @@ Release Date: January 1, 2000
 Language: English
 
 Chapter 1
-Alice was beginning to get very tired..."""
+Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it."""
         
-        clean_text = self.tool.clean_and_extract_story(raw_text)
+        clean_text = asyncio.run(self.tool.clean_and_extract_story(raw_text, use_llm_fallback=False))
         
         # Assertions
         self.assertNotIn("Title:", clean_text)
@@ -207,14 +207,14 @@ Alice was beginning to get very tired..."""
         """Test that clean_text removes excessive blank lines"""
         raw_text = "Line 1\n\n\n\n\n\nLine 2"
         
-        clean_text = self.tool.clean_and_extract_story(raw_text)
+        clean_text = asyncio.run(self.tool.clean_and_extract_story(raw_text))
         
         # Should have at most 2 consecutive newlines
         self.assertNotIn("\n\n\n", clean_text)
     
     def test_clean_text_empty_string(self):
         """Test clean_text with empty string"""
-        result = self.tool.clean_and_extract_story("")
+        result = asyncio.run(self.tool.clean_and_extract_story(""))
         self.assertEqual(result, "")
     
     def test_clean_text_preserves_content(self):
@@ -222,7 +222,7 @@ Alice was beginning to get very tired..."""
         raw_text = """Chapter 1
 Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it."""
         
-        clean_text = self.tool.clean_and_extract_story(raw_text)
+        clean_text = asyncio.run(self.tool.clean_and_extract_story(raw_text))
         
         # Should preserve the actual content
         self.assertIn("Alice was beginning", clean_text)
