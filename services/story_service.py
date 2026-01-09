@@ -19,35 +19,45 @@ class StoryService:
                            mood: Optional[str] = None, length_preference: Optional[str] = None,
                            requires_famous_story: bool = False, personalization: Optional[dict] = None) -> StoryIntent:
         """
-        Create structured StoryIntent from user data and raw prompt.
-        Themes are only included if personalization is enabled and not a famous story.
+        Create structured StoryIntent. 
+        Casual prompts (bedtime, short) enable personalization.
+        Famous/Classic prompts disable personalization to keep original integrity.
         """
-        
-        # 1. Detect if prompt requires a famous story first
-        famous_keywords = ["classic", "famous", "traditional", "well-known", "popular story", 
-                          "fairy tale", "folktale", "legend", "myth", "authentic", "original" , "writer", "book"]
-        requires_famous = requires_famous_story or any(
-            keyword in raw_prompt.lower() for keyword in famous_keywords
-        )
+        prompt_lower = raw_prompt.lower()
 
-        # 2. Determine Personalization Status
-        # If it's a famous story, we force personalization to None (False)
-        if requires_famous:
+        # 1. Detect "Casual" keywords first
+        casual_keywords = ["bedtime", "short", "simple", "quick", "casual", "tell me a story"]
+        is_casual = any(kw in prompt_lower for kw in casual_keywords)
+
+        # 2. Detect "Famous" keywords
+        famous_keywords = ["classic", "famous", "traditional", "well-known", "popular story", 
+                          "fairy tale", "folktale", "legend", "myth", "authentic", "original", "writer", "book"]
+        is_famous_request = any(kw in prompt_lower for kw in famous_keywords)
+
+        # 3. Resolve Intent Conflict
+        # Logic: If it's casual, we prioritize personalization even if 'famous' words were used.
+        if is_casual:
+            requires_famous = False
+            final_personalization = {"enabled": True}
+        elif is_famous_request or requires_famous_story:
+            requires_famous = True
             final_personalization = None
         else:
+            # Default behavior
+            requires_famous = False
             final_personalization = personalization if personalization else ({"enabled": True} if user.favorite_themes else None)
 
-        # 3. Handle Themes conditionally
+        # 4. Handle Themes conditionally
         # Only include themes if personalization is active/enabled
         themes = []
         if final_personalization and user.favorite_themes:
             themes = [t.strip() for t in user.favorite_themes.split(",") if t.strip()]
         
-        # 4. Create structured intent
+        # 5. Create structured intent
         story_intent = StoryIntent(
             user_age=user.age,
             user_display_name=user.display_name,
-            favorite_themes=themes, # This will be empty if not personalizing
+            favorite_themes=themes,
             raw_prompt=raw_prompt,
             story_type=story_type,
             mood=mood,
