@@ -11,7 +11,7 @@ import importlib.util
 # Import modules directly to avoid dependency issues
 spec = importlib.util.spec_from_file_location(
     "story_service", 
-    os.path.join(os.path.dirname(__file__), "services", "story_service.py")
+    os.path.join(os.path.dirname(__file__), "..", "..", "services", "story_service.py")
 )
 story_service = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(story_service)
@@ -20,7 +20,7 @@ StoryService = story_service.StoryService
 
 spec = importlib.util.spec_from_file_location(
     "gutenberg_tool", 
-    os.path.join(os.path.dirname(__file__), "services", "gutenberg_tool.py")
+    os.path.join(os.path.dirname(__file__), "..", "..", "services", "gutenberg_tool.py")
 )
 gutenberg_tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gutenberg_tool)
@@ -29,7 +29,7 @@ GutenbergTool = gutenberg_tool.GutenbergTool
 
 spec = importlib.util.spec_from_file_location(
     "decision_policy", 
-    os.path.join(os.path.dirname(__file__), "services", "decision_policy.py")
+    os.path.join(os.path.dirname(__file__), "..", "..", "services", "decision_policy.py")
 )
 decision_policy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(decision_policy)

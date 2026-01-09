@@ -21,6 +21,7 @@ def test_stories_create():
     
     # Test 1: Valid request without conversation_id
     print("Test 1: Valid request (new conversation)...")
+    print("   Note: This may take 2-5 minutes (Ollama is slow)...")
     try:
         response = httpx.post(
             f"{BASE_URL}/stories/create",
@@ -31,7 +32,7 @@ def test_stories_create():
             json={
                 "prompt": "Tell me a bedtime story about a brave knight"
             },
-            timeout=30.0
+            timeout=360.0  # 6 minutes - Ollama can be very slow
         )
         print(f"Status Code: {response.status_code}")
         print(f"Response: {response.text[:200]}")
@@ -55,6 +56,7 @@ def test_stories_create():
     
     # Test 2: Request with conversation_id
     print("Test 2: Valid request (continue conversation)...")
+    print("   Note: This may take 2-5 minutes (Ollama is slow)...")
     try:
         response = httpx.post(
             f"{BASE_URL}/stories/create",
@@ -66,7 +68,7 @@ def test_stories_create():
                 "prompt": "Continue the story",
                 "conversation_id": 1
             },
-            timeout=30.0
+            timeout=360.0  # 6 minutes - Ollama can be very slow
         )
         print(f"Status Code: {response.status_code}")
         if response.status_code == 200:
@@ -112,6 +114,7 @@ def test_stories_create():
     
     # Test 4: Request with null conversation_id
     print("Test 4: Request with null conversation_id...")
+    print("   Note: This may take 2-5 minutes (Ollama is slow)...")
     try:
         response = httpx.post(
             f"{BASE_URL}/stories/create",
@@ -123,7 +126,7 @@ def test_stories_create():
                 "prompt": "Tell me a story",
                 "conversation_id": None
             },
-            timeout=30.0
+            timeout=360.0  # 6 minutes - Ollama can be very slow
         )
         print(f"Status Code: {response.status_code}")
         if response.status_code == 200:

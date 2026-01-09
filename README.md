@@ -5,10 +5,10 @@ A magical bedtime story application for children (ages 0-18) built with FastAPI,
 ## 🚀 Features
 
 - **Personalized Story Generation**: Stories customized based on child's age and favorite themes
-- **Intelligent Story Source Selection**: AI automatically chooses between AI-generated, Gutenberg classics, or hybrid stories
+- **Intelligent Story Source Selection**: LLM reasoning automatically chooses between AI-generated, Gutenberg classics, or hybrid stories (with fallback to decision policy)
 - **Project Gutenberg Integration**: Access to thousands of classic stories from Project Gutenberg
 - **Smart Story Selection**: LLM selects the most appropriate story from collections based on user prompts
-- **Story Adaptation**: LLM can adapt classic stories for bedtime (age-appropriate, simplified, calming tone)
+- **Exact Story Preservation**: Gutenberg stories are returned exactly as written, preserving the original classic stories
 - **Per-User Conversation History**: Each user has isolated conversation history
 - **JWT Authentication**: Secure user authentication with 30-day token expiration
 - **Local LLM Integration**: Uses Ollama with Mistral model for privacy and offline capability
@@ -44,6 +44,9 @@ mcp-app/
 │   ├── __init__.py
 │   └── schemas.py              # Request/response models
 │
+├── prompts/                     # LLM prompt templates
+│   └── decide_story_plan.txt   # Story planning prompt template
+│
 ├── services/                    # Business logic layer
 │   ├── __init__.py
 │   ├── story_service.py        # Story generation & personalization
@@ -51,14 +54,19 @@ mcp-app/
 │   ├── conversation_service.py # Conversation management
 │   ├── llm_service.py          # LLM interaction logic
 │   ├── gutenberg_tool.py       # Project Gutenberg integration
-│   ├── ollama_tools.py         # Ollama function calling tools
-│   └── decision_policy.py      # Story source decision logic
+│   └── decision_policy.py      # Story source decision logic (fallback)
 │
-├── test_auth.py                # Authentication tests
-├── test_stories.py             # Story & conversation tests
-├── test_client.py              # LLM connection tests
+├── tests/                      # Test suite
+│   ├── api/                    # API endpoint tests
+│   │   ├── auth/              # Authentication tests
+│   │   ├── stories/           # Story endpoint tests
+│   │   └── test_client.py     # LLM connection tests
+│   ├── gutenberg/             # Gutenberg integration tests
+│   ├── services/              # Service logic tests
+│   └── debug/                 # Debug scripts
+│
 ├── check_app.py                # Application diagnostic script
-│
+├── test_create_story.sh        # Story creation test script
 ├── requirements.txt            # Python dependencies
 ├── run.sh                      # Server startup script
 ├── README.md                   # This file
@@ -119,7 +127,7 @@ mcp-app/
 
 2. **Verify Ollama is running:**
    ```bash
-   curl http://localhost:9000/v1/models
+   curl http://localhost:9000/api/tags
    ```
    You should see your Mistral model listed.
    
@@ -140,17 +148,17 @@ mcp-app/
 5. **Run tests:**
    ```bash
    # Test authentication
-   python test_auth.py
+   python tests/api/auth/test_auth.py
    
    # Test stories and conversations
-   python test_stories.py
+   python tests/api/stories/test_stories.py
    
-# Test LLM connection
-python test_client.py
-
-# Test Gutenberg integration and story selection
-python test_gutenberg_cleaning.py
-```
+   # Test LLM connection
+   python tests/api/test_client.py
+   
+   # Test Gutenberg integration and story selection
+   python tests/gutenberg/test_gutenberg_cleaning.py
+   ```
 
 ### API Endpoints
 
@@ -199,7 +207,7 @@ curl http://localhost:8000/auth/me \
   -H "Authorization: Bearer TOKEN"
 
 # Create a personalized story (requires authentication)
-# The system will automatically choose the best source (AI, Gutenberg, or Hybrid)
+# The system uses LLM reasoning to automatically choose the best source (AI, Gutenberg, or Hybrid)
 curl -X POST http://localhost:8000/stories/create \
   -H "Authorization: Bearer TOKEN" \
   -H "Content-Type: application/json" \
@@ -299,22 +307,23 @@ OLLAMA_MODEL=mistral:latest
 - Each user has isolated conversation history
 - Stories can continue across requests
 - Conversation context is maintained
+- **Source Preservation**: Continuing conversations maintain their original story_source (GUTENBERG/AI/HYBRID)
 - Automatic conversation management
 
 ### Intelligent Story Generation
 
 #### Story Source Selection
-The system intelligently selects the best story source based on user intent:
+The system uses LLM reasoning to intelligently select the best story source based on user intent:
 - **AI-Generated**: For personalized, custom stories with specific themes
 - **Gutenberg**: For famous classic stories (e.g., "Alice in Wonderland", "Pride and Prejudice")
-- **Hybrid**: Combines classic stories with personalization
+- **Hybrid**: Currently falls back to AI generation (future: will combine Gutenberg + AI)
 
 #### Project Gutenberg Integration
-- **Automatic Story Selection**: When a Gutenberg collection is fetched, the LLM automatically selects the most appropriate story based on the user's prompt
+- **Automatic Story Selection**: When a Gutenberg collection is detected, the LLM automatically selects the most appropriate story based on the user's prompt
   - Example: User asks for "a bedtime story about a duck" → System selects "The Ugly Duckling" from Hans Andersen's collection
-- **Smart Text Cleaning**: Removes legal notices, metadata, and boilerplate automatically
-- **Story Adaptation**: LLM can adapt classic stories for bedtime (simplified, age-appropriate, calming tone)
-- **Collection Support**: Handles story collections (e.g., "Hans Andersen's Fairy Tales") and extracts individual stories
+- **Smart Text Cleaning**: Uses `gutenberg-cleaner` library to remove legal notices, metadata, and boilerplate automatically
+- **Exact Story Preservation**: Gutenberg stories are returned exactly as written, preserving the original classic stories without modification
+- **Collection Support**: Handles story collections (e.g., "Hans Andersen's Fairy Tales") and extracts individual stories using LLM-based selection
 
 #### Personalized Story Generation
 - Stories customized based on user's age (0-18)
@@ -335,13 +344,13 @@ Run the test suites to verify everything is working:
 
 ```bash
 # Test authentication flow
-python test_auth.py
+python tests/api/auth/test_auth.py
 
 # Test story generation and conversations
-python test_stories.py
+python tests/api/stories/test_stories.py
 
 # Test LLM connection
-python test_client.py
+python tests/api/test_client.py
 
 # Run diagnostic check
 python check_app.py
@@ -363,9 +372,9 @@ Once the server is running, visit:
 ## 🛣️ Roadmap
 
 - [x] Project Gutenberg integration
-- [x] Intelligent story source selection
+- [x] Intelligent story source selection (LLM-based reasoning)
 - [x] Story collection support with LLM-based selection
-- [x] Story adaptation for bedtime
+- [x] Exact story preservation (Gutenberg stories returned as-is)
 - [ ] Add story illustrations/image generation
 - [ ] Implement parent dashboard
 - [ ] Add story categories and filtering
@@ -389,7 +398,7 @@ Once the server is running, visit:
 
 - [STRUCTURE.md](STRUCTURE.md) - Detailed project structure
 - [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture and design decisions
-- [GUTENBERG_FLOW.md](GUTENBERG_FLOW.md) - Gutenberg story retrieval and adaptation flow
+- [GUTENBERG_FLOW.md](GUTENBERG_FLOW.md) - Gutenberg story retrieval and cleaning flow
 
 ## 🤝 Contributing
 
@@ -418,34 +427,36 @@ Created with ❤️ for children's bedtime stories
 
 ### Story Source Decision Process
 
-1. **User Intent Analysis**: The LLM analyzes the user's prompt to determine intent
-2. **Source Selection**: Based on intent, the system chooses:
+1. **Story Intent Creation**: System creates structured StoryIntent from user data and prompt
+2. **LLM Reasoning**: `StoryPlanningService.decide_story_plan()` uses LLM to analyze the request and decide the best source
+   - Falls back to `decide_story_source()` from `decision_policy.py` if LLM reasoning fails
+3. **Source Selection**: Based on LLM analysis, the system chooses:
    - **GUTENBERG**: For requests like "Tell me the story of Alice in Wonderland" or "I want to hear a classic fairy tale"
    - **AI**: For personalized requests like "Tell me a story about a brave princess who loves space"
-   - **HYBRID**: For requests that combine themes with classic stories
+   - **HYBRID**: Currently falls back to AI (future: will combine Gutenberg + AI)
 
-3. **Gutenberg Story Retrieval**:
+4. **Gutenberg Story Retrieval**:
    - Searches Project Gutenberg via Gutendex API
    - Fetches the raw text from Gutenberg mirrors
-   - **Smart Cleaning**: Removes legal notices, metadata, and boilerplate
+   - **Smart Cleaning**: Uses `gutenberg-cleaner` library to remove legal notices, metadata, and boilerplate
    - **Collection Handling**: If the book contains multiple stories, the LLM:
      - Identifies all available stories
      - Selects the one that best matches the user's prompt
      - Extracts only that story
 
-4. **Story Adaptation** (Optional):
-   - The LLM can adapt classic stories for bedtime
-   - Simplifies language, adjusts tone, makes it age-appropriate
-   - Decision is made automatically based on the user's prompt
+5. **Story Preservation**:
+   - Gutenberg stories are returned exactly as written
+   - Original classic stories are preserved without modification
+   - This ensures authenticity of the classic literature
 
 ### Example Flows
 
 **Example 1: Classic Story Request**
 ```
 User: "Tell me the story of Alice in Wonderland"
-→ Source: GUTENBERG
+→ LLM Reasoning: Detects classic story request → GUTENBERG
 → Fetches: Alice's Adventures in Wonderland
-→ Returns: Original or adapted version (based on prompt)
+→ Returns: Original story exactly as written (no adaptation)
 ```
 
 **Example 2: Story from Collection**

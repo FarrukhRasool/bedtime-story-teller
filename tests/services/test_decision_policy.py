@@ -11,7 +11,7 @@ import importlib.util
 # Import the function directly without going through __init__.py to avoid dependencies
 spec = importlib.util.spec_from_file_location(
     "decision_policy", 
-    os.path.join(os.path.dirname(__file__), "services", "decision_policy.py")
+    os.path.join(os.path.dirname(__file__), "..", "..", "services", "decision_policy.py")
 )
 decision_policy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(decision_policy)

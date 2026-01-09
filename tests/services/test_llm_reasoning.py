@@ -10,7 +10,7 @@ import importlib.util
 # Import modules directly
 spec = importlib.util.spec_from_file_location(
     "story_planning_service", 
-    os.path.join(os.path.dirname(__file__), "services", "story_planning_service.py")
+    os.path.join(os.path.dirname(__file__), "..", "..", "services", "story_planning_service.py")
 )
 story_planning_service = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(story_planning_service)

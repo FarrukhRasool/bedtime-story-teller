@@ -11,7 +11,7 @@ import importlib.util
 # Import the module directly to avoid dependency issues
 spec = importlib.util.spec_from_file_location(
     "gutenberg_tool", 
-    os.path.join(os.path.dirname(__file__), "services", "gutenberg_tool.py")
+    os.path.join(os.path.dirname(__file__), "..", "..", "services", "gutenberg_tool.py")
 )
 gutenberg_tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gutenberg_tool)

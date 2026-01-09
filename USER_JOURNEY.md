@@ -60,15 +60,27 @@ Output: StoryIntent
 }
 ```
 
-### 4. Decision Policy Evaluation
+### 4. LLM Reasoning & Decision Policy
 ```
-StoryService.determine_story_source(story_intent)
+StoryPlanningService.decide_story_plan(user, user_request, story_intent)
   ↓
-decide_story_source(intent_dict)
+LLM Reasoning Step:
+  - Loads prompt template from prompts/decide_story_plan.txt
+  - Sends user context and request to Ollama LLM
+  - LLM analyzes and returns JSON decision
   ↓
-Decision Logic:
-  1. requiresFamousStory = True? ✅ YES
-     → Return "GUTENBERG"
+LLM Response (if successful):
+{
+  "desired_source": "GUTENBERG",
+  "use_gutenberg_tool": true,
+  "reason": "User requested a classic fairy tale"
+}
+  ↓
+Fallback (if LLM fails):
+  decide_story_source(intent_dict) from decision_policy.py
+  Decision Logic:
+    1. requiresFamousStory = True? ✅ YES
+       → Return "GUTENBERG"
   ↓
 Result: "GUTENBERG"
 ```
@@ -149,15 +161,18 @@ Step 8c: Fetch Story Text
   Raw Text: "*** START OF PROJECT GUTENBERG EBOOK...\n\nOnce upon a time...\n\n...*** END OF PROJECT GUTENBERG EBOOK ***"
   ↓
 Step 8d: Clean and Extract
-  gutenberg.clean_and_extract_story(raw_text)
+  gutenberg.clean_and_extract_story(raw_text, user_prompt=user_prompt)
   ↓
-  Removes:
-    - "*** START OF PROJECT GUTENBERG EBOOK ***"
-    - "*** END OF PROJECT GUTENBERG EBOOK ***"
-    - Metadata headers
-    - Excessive blank lines
+  Process:
+    - Uses gutenberg-cleaner library (super_cleaner) for robust cleaning
+    - Removes: "*** START OF PROJECT GUTENBERG EBOOK ***", metadata, legal notices
+    - Detects if collection (multiple stories)
+    - If collection: LLM selects best matching story based on user_prompt
+    - If single story: Extracts story content directly
+    - Post-processing: Removes [deleted] markers, normalizes whitespace
   ↓
   Cleaned Story: "Once upon a time, in a faraway kingdom..."
+  Note: Story is returned exactly as written (no adaptation)
   ↓
 Step 8e: Limit Length
   - If > 5000 chars: truncate to 5000 + "..."
@@ -206,7 +221,7 @@ POST /stories/create
 ```
 
 ### Key Differences:
-1. **Decision Policy**: Still evaluates intent → "GUTENBERG"
+1. **LLM Reasoning**: Still runs but result is only used for response metadata
 2. **Conversation**: Loads existing conversation (story_source="GUTENBERG")
 3. **Context**: Loads previous messages:
    ```
@@ -237,9 +252,9 @@ POST /stories/create
 
 ### Journey B: Hybrid Story
 **User**: "Tell me an educational bedtime story" (has themes + story_type)
-**Decision**: HYBRID
-**Flow**: Currently falls back to AI (HYBRID not fully implemented)
-**Result**: AI-generated story
+**Decision**: HYBRID (from LLM reasoning or decision policy)
+**Flow**: HYBRID currently falls back to AI generation (see story_service.py line 79)
+**Result**: AI-generated story (HYBRID implementation pending)
 
 ### Journey C: Classic Story (GUTENBERG)
 **User**: "Tell me a classic fairy tale"
@@ -259,12 +274,14 @@ User Request
     ├─→ Story Intent Creation
     │   └─→ Parse user data (age, themes, prompt)
     │
-    ├─→ Decision Policy
-    │   └─→ decide_story_source(intent)
-    │       ├─→ requiresFamousStory? → GUTENBERG
-    │       ├─→ personalization? → AI
-    │       ├─→ themes + story_type? → HYBRID
-    │       └─→ Default → AI
+    ├─→ LLM Reasoning (Primary)
+    │   └─→ StoryPlanningService.decide_story_plan()
+    │       ├─→ LLM analyzes request → Returns decision
+    │       └─→ Fallback: decide_story_source(intent)
+    │           ├─→ requiresFamousStory? → GUTENBERG
+    │           ├─→ personalization? → AI
+    │           ├─→ themes + story_type? → HYBRID
+    │           └─→ Default → AI
     │
     ├─→ Conversation Management
     │   ├─→ New: Create with story_source
