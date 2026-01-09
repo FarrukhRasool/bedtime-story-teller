@@ -20,32 +20,40 @@ class StoryService:
                            requires_famous_story: bool = False, personalization: Optional[dict] = None) -> StoryIntent:
         """
         Create structured StoryIntent from user data and raw prompt.
-        This is the Story Orchestrator Agent that structures the intent.
+        Themes are only included if personalization is enabled and not a famous story.
         """
-        # Parse favorite themes from comma-separated string to list
-        themes = []
-        if user.favorite_themes:
-            themes = [t.strip() for t in user.favorite_themes.split(",") if t.strip()]
         
-        # Detect if prompt requires famous story (simple heuristic)
-        # Check for keywords like "classic", "famous", "traditional", "well-known"
+        # 1. Detect if prompt requires a famous story first
         famous_keywords = ["classic", "famous", "traditional", "well-known", "popular story", 
-                          "fairy tale", "folktale", "legend", "myth"]
+                          "fairy tale", "folktale", "legend", "myth", "authentic", "original" , "writer", "book"]
         requires_famous = requires_famous_story or any(
             keyword in raw_prompt.lower() for keyword in famous_keywords
         )
+
+        # 2. Determine Personalization Status
+        # If it's a famous story, we force personalization to None (False)
+        if requires_famous:
+            final_personalization = None
+        else:
+            final_personalization = personalization if personalization else ({"enabled": True} if user.favorite_themes else None)
+
+        # 3. Handle Themes conditionally
+        # Only include themes if personalization is active/enabled
+        themes = []
+        if final_personalization and user.favorite_themes:
+            themes = [t.strip() for t in user.favorite_themes.split(",") if t.strip()]
         
-        # Create structured intent
+        # 4. Create structured intent
         story_intent = StoryIntent(
             user_age=user.age,
             user_display_name=user.display_name,
-            favorite_themes=themes,
+            favorite_themes=themes, # This will be empty if not personalizing
             raw_prompt=raw_prompt,
             story_type=story_type,
             mood=mood,
             length_preference=length_preference,
             requires_famous_story=requires_famous,
-            personalization=personalization if personalization else ({"enabled": True} if themes else None)
+            personalization=final_personalization
         )
         
         return story_intent
