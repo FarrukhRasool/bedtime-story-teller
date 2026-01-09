@@ -394,12 +394,6 @@ Once the server is running, visit:
 - **JWT**: JSON Web Tokens for authentication
 - **bcrypt**: Password hashing
 
-## 📖 Additional Documentation
-
-- [STRUCTURE.md](STRUCTURE.md) - Detailed project structure
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture and design decisions
-- [GUTENBERG_FLOW.md](GUTENBERG_FLOW.md) - Gutenberg story retrieval and cleaning flow
-
 ## 🤝 Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
@@ -422,61 +416,3 @@ This project is open source and available under the MIT License.
 Created with ❤️ for children's bedtime stories
 
 ---
-
-## 📝 How Story Selection Works
-
-### Story Source Decision Process
-
-1. **Story Intent Creation**: System creates structured StoryIntent from user data and prompt
-2. **LLM Reasoning**: `StoryPlanningService.decide_story_plan()` uses LLM to analyze the request and decide the best source
-   - Falls back to `decide_story_source()` from `decision_policy.py` if LLM reasoning fails
-3. **Source Selection**: Based on LLM analysis, the system chooses:
-   - **GUTENBERG**: For requests like "Tell me the story of Alice in Wonderland" or "I want to hear a classic fairy tale"
-   - **AI**: For personalized requests like "Tell me a story about a brave princess who loves space"
-   - **HYBRID**: Currently falls back to AI (future: will combine Gutenberg + AI)
-
-4. **Gutenberg Story Retrieval**:
-   - Searches Project Gutenberg via Gutendex API
-   - Fetches the raw text from Gutenberg mirrors
-   - **Smart Cleaning**: Uses `gutenberg-cleaner` library to remove legal notices, metadata, and boilerplate
-   - **Collection Handling**: If the book contains multiple stories, the LLM:
-     - Identifies all available stories
-     - Selects the one that best matches the user's prompt
-     - Extracts only that story
-
-5. **Story Preservation**:
-   - Gutenberg stories are returned exactly as written
-   - Original classic stories are preserved without modification
-   - This ensures authenticity of the classic literature
-
-### Example Flows
-
-**Example 1: Classic Story Request**
-```
-User: "Tell me the story of Alice in Wonderland"
-→ LLM Reasoning: Detects classic story request → GUTENBERG
-→ Fetches: Alice's Adventures in Wonderland
-→ Returns: Original story exactly as written (no adaptation)
-```
-
-**Example 2: Story from Collection**
-```
-User: "Tell me a bedtime story about a duck"
-→ Source: GUTENBERG
-→ Fetches: Hans Andersen's Fairy Tales (collection)
-→ LLM selects: "The Ugly Duckling"
-→ Returns: The selected story, cleaned and ready
-```
-
-**Example 3: Personalized Story**
-```
-User: "Tell me a story about a brave astronaut princess"
-→ Source: AI
-→ Generates: Custom story with personalization
-→ Returns: Unique, personalized bedtime story
-```
-
----
-
-**Note**: Make sure Ollama is running on port 9000 (or configure it in `config.py`) before starting the application. The app requires a local Ollama instance with the Mistral model installed.
-

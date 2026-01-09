@@ -357,7 +357,7 @@ User Request
 }
 ```
 
+---
 
-
-
+**Note**: Make sure Ollama is running on port 9000 (or configure it in `config.py`) before starting the application. The app requires a local Ollama instance with the Mistral model installed.
 
