@@ -18,10 +18,10 @@ def test_signup():
             "http://localhost:8000/auth/signup",
             json={
                 "username": unique_username,
-                "display_name": "Princess Luna",
+                "display_name": "Farrukh Rasool",
                 "age": 8,
                 "password": "mystory123",
-                "favorite_themes": "adventure, magic, princesses"
+                "favorite_themes": "adventure, magic, sci-fi"
             },
             timeout=10.0
         )

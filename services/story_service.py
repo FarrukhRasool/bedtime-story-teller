@@ -1,44 +1,108 @@
 """
-Service for story generation and personalization
+Service for story generation and intent orchestration
 """
 
-from typing import List
+from typing import List, Optional
 from database import User
+from models.schemas import StoryIntent
+from services.gutenberg_tool import GutenbergTool
 from config import OLLAMA_BASE_URL, OLLAMA_MODEL
 import httpx
+import logging
 
 
 class StoryService:
-    """Service for story generation"""
+    """Service for story generation and intent orchestration"""
     
     @staticmethod
-    def create_personalized_prompt(user: User, query: str) -> str:
-        """Create a personalized prompt based on user's age and favorite themes"""
-        age_context = f"for a {user.age}-year-old child"
-        themes_context = ""
-        
-        if user.favorite_themes:
-            themes = user.favorite_themes.split(",")
-            themes = [t.strip() for t in themes if t.strip()]
-            if themes:
-                themes_context = f" Include themes like: {', '.join(themes)}."
-        
-        personalized_prompt = f"""You are a magical bedtime story teller {age_context}. 
-Create an engaging, age-appropriate bedtime story.{themes_context}
-Make it warm, comforting, and suitable for bedtime.
+    def create_story_intent(user: User, raw_prompt: str, story_type: Optional[str] = None, 
+                           mood: Optional[str] = None, length_preference: Optional[str] = None,
+                           requires_famous_story: bool = False, personalization: Optional[dict] = None) -> StoryIntent:
+        """
+        Create structured StoryIntent. 
+        Casual prompts (bedtime, short) enable personalization.
+        Famous/Classic prompts disable personalization to keep original integrity.
+        """
+        prompt_lower = raw_prompt.lower()
 
-User's request: {query}
+        # 1. Detect "Casual" keywords first
+        casual_keywords = ["bedtime", "short", "simple", "quick", "casual", "tell me a story"]
+        is_casual = any(kw in prompt_lower for kw in casual_keywords)
 
-Tell the story:"""
+        # 2. Detect "Famous" keywords
+        famous_keywords = ["classic", "famous", "traditional", "well-known", "popular story", 
+                          "fairy tale", "folktale", "legend", "myth", "authentic", "original", "writer", "book"]
+        is_famous_request = any(kw in prompt_lower for kw in famous_keywords)
+
+        # 3. Resolve Intent Conflict
+        # Logic: If it's casual, we prioritize personalization even if 'famous' words were used.
+        if is_casual:
+            requires_famous = False
+            final_personalization = {"enabled": True}
+        elif is_famous_request or requires_famous_story:
+            requires_famous = True
+            final_personalization = None
+        else:
+            # Default behavior
+            requires_famous = False
+            final_personalization = personalization if personalization else ({"enabled": True} if user.favorite_themes else None)
+
+        # 4. Handle Themes conditionally
+        # Only include themes if personalization is active/enabled
+        themes = []
+        if final_personalization and user.favorite_themes:
+            themes = [t.strip() for t in user.favorite_themes.split(",") if t.strip()]
         
-        return personalized_prompt
+        # 5. Create structured intent
+        story_intent = StoryIntent(
+            user_age=user.age,
+            user_display_name=user.display_name,
+            favorite_themes=themes,
+            raw_prompt=raw_prompt,
+            story_type=story_type,
+            mood=mood,
+            length_preference=length_preference,
+            requires_famous_story=requires_famous,
+            personalization=final_personalization
+        )
+        
+        return story_intent
+    
+    @staticmethod
+    def intent_to_prompt(story_intent: StoryIntent) -> str:
+        """Convert StoryIntent to LLM prompt"""
+        return story_intent.to_prompt()
     
     @staticmethod
     async def generate_story(
         messages: List[dict],
-        timeout: int = 120
+        timeout: int = 120,
+        story_source: str = "AI"
     ) -> str:
-        """Generate story from Ollama"""
+        """
+        Generate story from Ollama or Gutenberg based on story_source
+        
+        Args:
+            messages: Conversation messages for LLM context
+            timeout: Request timeout in seconds
+            story_source: "AI", "GUTENBERG", or "HYBRID"
+        """
+        # Normalize story_source (handle None, empty string, etc.)
+        if not story_source or story_source not in ["AI", "GUTENBERG", "HYBRID"]:
+            story_source = "AI"
+        
+        if story_source == "GUTENBERG":
+            return await StoryService._generate_from_gutenberg(messages, timeout)
+        elif story_source == "HYBRID":
+            # For hybrid, we could combine Gutenberg + AI, but for now use AI
+            return await StoryService._generate_from_ai(messages, timeout)
+        else:
+            # Default to AI
+            return await StoryService._generate_from_ai(messages, timeout)
+    
+    @staticmethod
+    async def _generate_from_ai(messages: List[dict], timeout: int = 120) -> str:
+        """Generate story from Ollama LLM"""
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 response = await client.post(
@@ -56,4 +120,129 @@ Tell the story:"""
             raise Exception(f"Failed to connect to Ollama: {str(e)}")
         except httpx.HTTPStatusError as e:
             raise Exception(f"Ollama error: {str(e)}")
+    
+    @staticmethod
+    async def _generate_from_gutenberg(messages: List[dict], timeout: int = 120) -> str:
+        """
+        Generate story from Gutenberg based on user's prompt.
+        Extracts query from the last user message and searches Gutenberg.
+        LLM decides whether to adapt the story or keep it original based on the prompt.
+        """
+        try:
+            # Extract the raw prompt from the last user message
+            # The last message should be the personalized prompt
+            # We need to extract the original user request
+            user_prompt = None
+            for msg in reversed(messages):
+                if msg.get("role") == "user":
+                    content = msg.get("content", "")
+                    # Try to extract the original request from the personalized prompt
+                    if "User's request:" in content:
+                        # Extract the part after "User's request:"
+                        parts = content.split("User's request:")
+                        if len(parts) > 1:
+                            user_prompt = parts[1].strip().split("\n")[0].strip()
+                            break
+                    else:
+                        # If no personalized format, use the content directly
+                        user_prompt = content
+                        break
+            
+            if not user_prompt:
+                # Fallback: use the last user message
+                for msg in reversed(messages):
+                    if msg.get("role") == "user":
+                        user_prompt = msg.get("content", "")
+                        break
+            
+            if not user_prompt:
+                raise Exception("Could not extract user prompt from messages")
+            
+            logging.info(f"[GUTENBERG] Extracted user prompt: {user_prompt[:100]}")
+            
+            # When GUTENBERG is selected, always return the exact story without adaptation
+            # This preserves the original classic stories as they were written
+            logging.info(f"[GUTENBERG] Will return exact story (no adaptation for Gutenberg stories)")
+            
+            # Initialize Gutenberg tool with shorter timeout for faster fallback
+            gutenberg = GutenbergTool(timeout=15)
+            
+            try:
+                # Search for stories matching the user's request
+                logging.info(f"[GUTENBERG] Searching Gutenberg for: {user_prompt}")
+                search_results = await gutenberg.search_stories(
+                    query=user_prompt,
+                    language="en",
+                    limit=3  # Reduced limit for faster response
+                )
+                
+                logging.info(f"[GUTENBERG] Found {len(search_results)} search results")
+                for i, book in enumerate(search_results, 1):
+                    logging.info(f"[GUTENBERG] Result {i}: {book.get('title')} (ID: {book.get('id')})")
+                
+                if not search_results:
+                    logging.warning("[GUTENBERG] No search results, falling back to AI")
+                    return await StoryService._generate_from_ai(messages, timeout)
+                
+                # Try to fetch and clean the first suitable story
+                for book in search_results[:2]:  # Try only first 2 books for speed
+                    try:
+                        book_id = book["id"]
+                        book_title = book.get("title", "Unknown")
+                        logging.info(f"[GUTENBERG] Fetching book ID {book_id}: {book_title}")
+                        
+                        # Fetch the story text
+                        raw_text = await gutenberg.fetch_story_text(book_id)
+                        logging.info(f"[GUTENBERG] Fetched raw text: {len(raw_text)} characters")
+                        
+                        # Clean and extract the story (with LLM fallback and user prompt for story selection)
+                        clean_story = await gutenberg.clean_and_extract_story(raw_text, use_llm_fallback=True, user_prompt=user_prompt)
+                        logging.info(f"[GUTENBERG] Cleaned story: {len(clean_story)} characters")
+                        
+                        # Validate we got actual story content
+                        if not clean_story or len(clean_story) < 100:
+                            logging.warning(f"[GUTENBERG] Cleaned story is empty or too short, trying next book")
+                            continue
+                        
+                        # Check if we got actual content (not just legal notice)
+                        if "project gutenberg" in clean_story.lower()[:500] and len(clean_story) < 2000:
+                            # Likely got only legal notice, try next book
+                            logging.warning(f"[GUTENBERG] Cleaned story appears to be only legal notice, trying next book")
+                            continue
+                        
+                        # Always return the exact story from Gutenberg without any adaptation
+                        # This preserves the original classic stories as they were written
+                        logging.info(f"[GUTENBERG] Returning exact story from Gutenberg (no adaptation): {len(clean_story)} characters")
+                        
+                        # Limit length for response (max 50000 chars for exact stories)
+                        if len(clean_story) > 50000:
+                            clean_story = clean_story[:50000] + "..."
+                            logging.info(f"[GUTENBERG] Story truncated to 50000 characters")
+                        
+                        return clean_story
+                        
+                    except Exception as e:
+                        # If this book fails, try the next one
+                        logging.warning(f"[GUTENBERG] Failed to process book {book.get('id')}: {str(e)}")
+                        continue
+                
+                # If all books failed, fallback to AI
+                logging.warning("[GUTENBERG] All books failed, falling back to AI")
+                return await StoryService._generate_from_ai(messages, timeout)
+                
+            except Exception as e:
+                # If Gutenberg tool fails completely, fallback to AI
+                logging.warning(f"[GUTENBERG] Tool error: {str(e)}")
+                return await StoryService._generate_from_ai(messages, timeout)
+            finally:
+                try:
+                    await gutenberg.close()
+                except:
+                    pass
+                
+        except Exception as e:
+            # If Gutenberg fails, fallback to AI generation
+            # Log the error for debugging but don't fail the request
+            logging.warning(f"[GUTENBERG] Generation failed, falling back to AI: {str(e)}")
+            return await StoryService._generate_from_ai(messages, timeout)
 

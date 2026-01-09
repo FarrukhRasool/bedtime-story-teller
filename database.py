@@ -47,6 +47,7 @@ class Conversation(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     title = Column(String)  # Story title (can be auto-generated)
+    story_source = Column(String, default="AI")  # Story source: "AI", "GUTENBERG", or "HYBRID"
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     

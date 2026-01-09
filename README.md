@@ -5,6 +5,10 @@ A magical bedtime story application for children (ages 0-18) built with FastAPI,
 ## 🚀 Features
 
 - **Personalized Story Generation**: Stories customized based on child's age and favorite themes
+- **Intelligent Story Source Selection**: LLM reasoning automatically chooses between AI-generated, Gutenberg classics, or hybrid stories (with fallback to decision policy)
+- **Project Gutenberg Integration**: Access to thousands of classic stories from Project Gutenberg
+- **Smart Story Selection**: LLM selects the most appropriate story from collections based on user prompts
+- **Exact Story Preservation**: Gutenberg stories are returned exactly as written, preserving the original classic stories
 - **Per-User Conversation History**: Each user has isolated conversation history
 - **JWT Authentication**: Secure user authentication with 30-day token expiration
 - **Local LLM Integration**: Uses Ollama with Mistral model for privacy and offline capability
@@ -40,17 +44,29 @@ mcp-app/
 │   ├── __init__.py
 │   └── schemas.py              # Request/response models
 │
+├── prompts/                     # LLM prompt templates
+│   └── decide_story_plan.txt   # Story planning prompt template
+│
 ├── services/                    # Business logic layer
 │   ├── __init__.py
 │   ├── story_service.py        # Story generation & personalization
+│   ├── story_planning_service.py # LLM-based story source planning
 │   ├── conversation_service.py # Conversation management
-│   └── llm_service.py          # LLM interaction logic
+│   ├── llm_service.py          # LLM interaction logic
+│   ├── gutenberg_tool.py       # Project Gutenberg integration
+│   └── decision_policy.py      # Story source decision logic (fallback)
 │
-├── test_auth.py                # Authentication tests
-├── test_stories.py             # Story & conversation tests
-├── test_client.py              # LLM connection tests
+├── tests/                      # Test suite
+│   ├── api/                    # API endpoint tests
+│   │   ├── auth/              # Authentication tests
+│   │   ├── stories/           # Story endpoint tests
+│   │   └── test_client.py     # LLM connection tests
+│   ├── gutenberg/             # Gutenberg integration tests
+│   ├── services/              # Service logic tests
+│   └── debug/                 # Debug scripts
+│
 ├── check_app.py                # Application diagnostic script
-│
+├── test_create_story.sh        # Story creation test script
 ├── requirements.txt            # Python dependencies
 ├── run.sh                      # Server startup script
 ├── README.md                   # This file
@@ -111,9 +127,11 @@ mcp-app/
 
 2. **Verify Ollama is running:**
    ```bash
-   curl http://localhost:11434/v1/models
+   curl http://localhost:9000/api/tags
    ```
    You should see your Mistral model listed.
+   
+   **Note**: The default Ollama port is now `9000` (configurable in `config.py`).
 
 3. **Start the FastAPI server:**
    ```bash
@@ -130,13 +148,16 @@ mcp-app/
 5. **Run tests:**
    ```bash
    # Test authentication
-   python test_auth.py
+   python tests/api/auth/test_auth.py
    
    # Test stories and conversations
-   python test_stories.py
+   python tests/api/stories/test_stories.py
    
    # Test LLM connection
-   python test_client.py
+   python tests/api/test_client.py
+   
+   # Test Gutenberg integration and story selection
+   python tests/gutenberg/test_gutenberg_cleaning.py
    ```
 
 ### API Endpoints
@@ -186,10 +207,23 @@ curl http://localhost:8000/auth/me \
   -H "Authorization: Bearer TOKEN"
 
 # Create a personalized story (requires authentication)
+# The system uses LLM reasoning to automatically choose the best source (AI, Gutenberg, or Hybrid)
 curl -X POST http://localhost:8000/stories/create \
   -H "Authorization: Bearer TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"prompt": "Tell me a bedtime story about a brave knight"}'
+
+# Request a classic story (will use Gutenberg)
+curl -X POST http://localhost:8000/stories/create \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Tell me the story of Alice in Wonderland"}'
+
+# Request a story from a collection (LLM will select the best match)
+curl -X POST http://localhost:8000/stories/create \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Tell me a bedtime story about a duck"}'
 
 # Continue a story (use conversation_id from previous response)
 curl -X POST http://localhost:8000/stories/create \
@@ -242,16 +276,18 @@ See [STRUCTURE.md](STRUCTURE.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for deta
 Environment variables (optional, defaults provided):
 
 ```bash
-export OLLAMA_BASE_URL=http://localhost:11434
+export OLLAMA_BASE_URL=http://localhost:9000
 export OLLAMA_MODEL=mistral:latest
 ```
 
 Or create a `.env` file:
 
 ```
-OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_BASE_URL=http://localhost:9000
 OLLAMA_MODEL=mistral:latest
 ```
+
+**Note**: Default Ollama port is `9000`. Update `config.py` if your Ollama runs on a different port.
 
 ## ✨ Key Features
 
@@ -271,13 +307,30 @@ OLLAMA_MODEL=mistral:latest
 - Each user has isolated conversation history
 - Stories can continue across requests
 - Conversation context is maintained
+- **Source Preservation**: Continuing conversations maintain their original story_source (GUTENBERG/AI/HYBRID)
 - Automatic conversation management
 
-### Personalized Story Generation
+### Intelligent Story Generation
+
+#### Story Source Selection
+The system uses LLM reasoning to intelligently select the best story source based on user intent:
+- **AI-Generated**: For personalized, custom stories with specific themes
+- **Gutenberg**: For famous classic stories (e.g., "Alice in Wonderland", "Pride and Prejudice")
+- **Hybrid**: Currently falls back to AI generation (future: will combine Gutenberg + AI)
+
+#### Project Gutenberg Integration
+- **Automatic Story Selection**: When a Gutenberg collection is detected, the LLM automatically selects the most appropriate story based on the user's prompt
+  - Example: User asks for "a bedtime story about a duck" → System selects "The Ugly Duckling" from Hans Andersen's collection
+- **Smart Text Cleaning**: Uses `gutenberg-cleaner` library to remove legal notices, metadata, and boilerplate automatically
+- **Exact Story Preservation**: Gutenberg stories are returned exactly as written, preserving the original classic stories without modification
+- **Collection Support**: Handles story collections (e.g., "Hans Andersen's Fairy Tales") and extracts individual stories using LLM-based selection
+
+#### Personalized Story Generation
 - Stories customized based on user's age (0-18)
 - Uses favorite themes from user profile
 - Age-appropriate content generation
 - Warm and comforting bedtime stories
+- Conversation context maintained across story sessions
 
 ### Child-Safe Design
 - Age validation (0-18 years)
@@ -291,13 +344,13 @@ Run the test suites to verify everything is working:
 
 ```bash
 # Test authentication flow
-python test_auth.py
+python tests/api/auth/test_auth.py
 
 # Test story generation and conversations
-python test_stories.py
+python tests/api/stories/test_stories.py
 
 # Test LLM connection
-python test_client.py
+python tests/api/test_client.py
 
 # Run diagnostic check
 python check_app.py
@@ -318,6 +371,10 @@ Once the server is running, visit:
 
 ## 🛣️ Roadmap
 
+- [x] Project Gutenberg integration
+- [x] Intelligent story source selection (LLM-based reasoning)
+- [x] Story collection support with LLM-based selection
+- [x] Exact story preservation (Gutenberg stories returned as-is)
 - [ ] Add story illustrations/image generation
 - [ ] Implement parent dashboard
 - [ ] Add story categories and filtering
@@ -330,15 +387,12 @@ Once the server is running, visit:
 - **FastAPI**: Modern, fast web framework for building APIs
 - **SQLAlchemy**: SQL toolkit and ORM
 - **Pydantic**: Data validation using Python type annotations
-- **Ollama**: Local LLM runtime
+- **Ollama**: Local LLM runtime with function calling support
 - **Mistral**: Open-source LLM model
+- **Project Gutenberg**: Integration via Gutendex API
+- **HTTPX**: Async HTTP client for API requests
 - **JWT**: JSON Web Tokens for authentication
 - **bcrypt**: Password hashing
-
-## 📖 Additional Documentation
-
-- [STRUCTURE.md](STRUCTURE.md) - Detailed project structure
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Architecture and design decisions
 
 ## 🤝 Contributing
 
@@ -353,6 +407,8 @@ This project is open source and available under the MIT License.
 - [FastAPI Documentation](https://fastapi.tiangolo.com/)
 - [MCP Documentation](https://modelcontextprotocol.io)
 - [Ollama Documentation](https://ollama.ai/docs)
+- [Project Gutenberg](https://www.gutenberg.org/)
+- [Gutendex API](https://gutendex.com/) - Gutenberg metadata API
 - [SQLAlchemy Documentation](https://docs.sqlalchemy.org/)
 
 ## 👤 Author
@@ -360,6 +416,3 @@ This project is open source and available under the MIT License.
 Created with ❤️ for children's bedtime stories
 
 ---
-
-**Note**: Make sure Ollama is running before starting the application. The app requires a local Ollama instance with the Mistral model installed.
-

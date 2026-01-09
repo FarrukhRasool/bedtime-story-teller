@@ -16,10 +16,16 @@ class ConversationService:
     def get_or_create_conversation(
         db: Session,
         user_id: int,
-        conversation_id: Optional[int] = None
+        conversation_id: Optional[int] = None,
+        story_source: Optional[str] = None
     ) -> Conversation:
-        """Get existing conversation or create a new one"""
+        """
+        Get existing conversation or create a new one.
+        If continuing a conversation, use existing story_source.
+        If creating new, use provided story_source or default to "AI".
+        """
         if conversation_id:
+            # Continuing existing conversation - use its existing story_source
             conversation = db.query(Conversation).filter(
                 Conversation.id == conversation_id,
                 Conversation.user_id == user_id
@@ -28,9 +34,14 @@ class ConversationService:
                 raise ValueError("Conversation not found or access denied")
             return conversation
         else:
+            # Creating new conversation - use provided story_source or default
+            # Before creating a new conversation, ensure user has max 10 conversations
+            ConversationService._limit_user_conversations(db, user_id, max_conversations=10)
+            
             conversation = Conversation(
                 user_id=user_id,
-                title=None
+                title=None,
+                story_source=story_source or "AI"
             )
             db.add(conversation)
             db.commit()
@@ -66,12 +77,6 @@ class ConversationService:
     def update_conversation_timestamp(db: Session, conversation: Conversation):
         """Update conversation's updated_at timestamp"""
         conversation.updated_at = datetime.utcnow()
-        db.commit()
-    
-    @staticmethod
-    def set_conversation_title(db: Session, conversation: Conversation, title: str):
-        """Set conversation title"""
-        conversation.title = title
         db.commit()
     
     @staticmethod
@@ -113,4 +118,26 @@ class ConversationService:
         db.delete(conversation)
         db.commit()
         return True
+    
+    @staticmethod
+    def _limit_user_conversations(db: Session, user_id: int, max_conversations: int = 10):
+        """
+        Ensure user has at most max_conversations conversations.
+        Deletes the oldest conversations (by updated_at) if limit is exceeded.
+        """
+        # Get all conversations for the user, ordered by updated_at (oldest first)
+        all_conversations = db.query(Conversation).filter(
+            Conversation.user_id == user_id
+        ).order_by(Conversation.updated_at.asc()).all()
+        
+        # If user has more than max_conversations, delete the oldest ones
+        if len(all_conversations) >= max_conversations:
+            # Calculate how many to delete
+            # We want to keep (max_conversations - 1) so that after creating a new one, we have max_conversations
+            conversations_to_delete = all_conversations[:len(all_conversations) - (max_conversations - 1)]
+            
+            for conversation in conversations_to_delete:
+                db.delete(conversation)
+            
+            db.commit()
 
