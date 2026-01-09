@@ -94,34 +94,23 @@ async def create_story(
         ConversationService.update_conversation_timestamp(db, conversation)
         ConversationService.auto_generate_title(db, conversation, story_content)
         
-        # Clean story and title to plain text (remove escaped characters, normalize whitespace)
+        # Clean story and title to plain text (normalize whitespace)
         def clean_plain_text(text: Optional[str]) -> str:
-            """Clean text to plain string - remove escaped characters, normalize whitespace"""
+            """Clean text to plain string - normalize whitespace"""
             if not text:
                 return ""
             # Convert to string if not already
             text = str(text)
             
-            # First, decode any JSON-encoded strings (handles \\n, \\", etc.)
+            # Note: JSON escape sequences are already properly decoded by response.json()
+            # Manual escape sequence replacement is unnecessary and can corrupt text
+            # containing literal backslashes (e.g., "C:\new" or "C:\temp")
+            
+            # Handle edge case: if text is double JSON-encoded (shouldn't happen, but be safe)
             try:
-                # If text is JSON-encoded, decode it
                 import json
                 if text.startswith('"') and text.endswith('"'):
                     text = json.loads(text)
-            except:
-                pass
-            
-            # Replace escaped sequences with actual characters
-            text = text.replace('\\n', '\n')
-            text = text.replace('\\r', '\r')
-            text = text.replace('\\t', '\t')
-            text = text.replace('\\"', '"')
-            text = text.replace("\\'", "'")
-            text = text.replace('\\\\', '\\')  # Handle double backslashes
-            
-            # Decode unicode escape sequences (like \u0020)
-            try:
-                text = text.encode('utf-8').decode('unicode_escape')
             except:
                 pass
             
@@ -133,18 +122,11 @@ async def create_story(
                 line = line.strip()
                 # Replace multiple spaces with single space
                 line = re.sub(r' +', ' ', line)
-                # Remove any remaining backslashes that aren't part of valid content
-                # (but keep actual backslashes in paths or special characters)
                 if line:  # Only add non-empty lines
                     cleaned_lines.append(line)
             
             # Join lines with single newline, remove trailing/leading whitespace
             result = '\n'.join(cleaned_lines).strip()
-            
-            # Final cleanup: remove any remaining escape sequences
-            result = result.replace('\\n', '\n')
-            result = result.replace('\\r', '\r')
-            result = result.replace('\\t', '\t')
             
             return result
         
